@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{token}}">
+<meta name="color-scheme" content="light dark">
+<title>H265 Compressor</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14"/><path d="M17 21l11 11-11 11M47 21L36 32l11 11"/></svg>H265 Compressor</div>
+  <nav class="tabs" aria-label="Secciones">
+    <button class="tab is-on" data-view="library">Biblioteca</button>
+    <button class="tab" data-view="activity">Actividad<span id="queue-count" class="count" hidden></span></button>
+    <button class="tab" data-view="history">Historial</button>
+    <button class="tab" data-view="settings">Ajustes</button>
+  </nav>
+  <div class="top-right">
+    <button id="now" class="now" hidden></button>
+    <button id="quit" class="btn ghost">Salir</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section id="view-library" class="view is-on">
+    <div class="folders">
+      <div id="folder-chips" class="chips"></div>
+      <button id="add-folder" class="btn">Añadir carpeta</button>
+      <label class="check"><input type="checkbox" id="recursive" checked><span>Incluir subcarpetas</span></label>
+      <span class="grow"></span>
+      <button id="scan" class="btn primary">Escanear</button>
+    </div>
+
+    <div id="stats" class="stats"></div>
+
+    <div class="toolbar">
+      <input id="search" class="input" type="search" placeholder="Buscar por nombre o carpeta" autocomplete="off" spellcheck="false">
+      <div id="filters" class="segments" role="group" aria-label="Filtrar por estado"></div>
+      <select id="sort" class="input" aria-label="Ordenar">
+        <option value="path">Por carpeta y nombre</option>
+        <option value="size">Los más grandes primero</option>
+        <option value="bitrate">Mayor bitrate primero</option>
+        <option value="saving">Mayor ahorro previsto</option>
+      </select>
+      <span class="grow"></span>
+      <button id="measure" class="btn" disabled title="Calcula cuánto se ahorraría sin tocar el archivo">Medir ahorro</button>
+      <button id="compress" class="btn primary" disabled>Comprimir</button>
+    </div>
+
+    <div class="table">
+      <div class="thead">
+        <label class="cell c-check"><input type="checkbox" id="check-all" aria-label="Seleccionar todos los que se pueden comprimir"></label>
+        <div class="cell c-name" id="selection">Archivo</div>
+        <div class="cell c-video">Vídeo</div>
+        <div class="cell c-size">Tamaño</div>
+        <div class="cell c-rate">Bitrate</div>
+        <div class="cell c-state">Estado</div>
+      </div>
+      <div id="rows" class="rows" tabindex="0"><div id="spacer" class="spacer"></div></div>
+      <div id="empty" class="empty" hidden></div>
+    </div>
+  </section>
+
+  <section id="view-activity" class="view">
+    <div class="narrow">
+      <div id="live" class="card"></div>
+      <h2 class="section">En cola <span id="queue-title" class="muted"></span></h2>
+      <div id="queue" class="list"></div>
+      <h2 class="section">Terminados en esta sesión</h2>
+      <div id="finished" class="list"></div>
+    </div>
+  </section>
+
+  <section id="view-history" class="view">
+    <div class="wide">
+      <div id="history-stats" class="stats"></div>
+      <div id="history" class="list"></div>
+    </div>
+  </section>
+
+  <section id="view-settings" class="view">
+    <div id="settings" class="narrow"></div>
+  </section>
+</main>
+
+<div id="overlay" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title">Elegir carpeta</h2>
+      <button id="dialog-close" class="btn ghost icon" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-path">
+      <button id="dialog-up" class="btn" title="Subir un nivel">↑</button>
+      <input id="dialog-input" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="Escribe o pega una ruta, o elige abajo">
+      <button id="dialog-go" class="btn">Ir</button>
+    </div>
+    <div id="dialog-list" class="dialog-list"></div>
+    <div class="dialog-foot">
+      <span id="dialog-note" class="muted"></span>
+      <span class="grow"></span>
+      <button id="dialog-cancel" class="btn">Cancelar</button>
+      <button id="dialog-choose" class="btn primary">Elegir esta carpeta</button>
+    </div>
+  </div>
+</div>
+
+<div id="tries-overlay" class="overlay" hidden>
+  <div class="dialog tries" role="dialog" aria-modal="true" aria-labelledby="tries-title">
+    <div class="dialog-head">
+      <div class="tries-head">
+        <h2 id="tries-title"></h2>
+        <div id="tries-sub" class="muted"></div>
+      </div>
+      <button id="tries-close" class="btn ghost icon" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="tries-body" class="tries-body"></div>
+    <div class="dialog-foot">
+      <span class="muted tries-note">Margen: puntos de VMAF por encima (+) o por debajo (−) de la nota pedida, en las muestras. Al comprimir se comprueba la película entera.</span>
+      <button id="tries-done" class="btn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

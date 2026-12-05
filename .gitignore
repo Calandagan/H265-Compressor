@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Lo que deja build.ps1
+build/
+dist/
+*.spec
+
+# Ejecutables compilados
+*.exe
