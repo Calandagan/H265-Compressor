@@ -6,58 +6,67 @@ sentence for the person; any problem means the new file is thrown away.
 from __future__ import annotations
 
 from h265_compressor.core.media import Media, Stream, _rate
+from h265_compressor.i18n import plural, tr
 
-_COLOURS = (("color_range", "rango"), ("color_space", "matriz"),
-            ("color_transfer", "transferencia"), ("color_primaries", "primarios"))
-_TRACKS = (("audio", "audio"), ("subtitle", "subtítulos"), ("attachment", "adjuntos"))
+_COLOURS = ("color_range", "color_space", "color_transfer", "color_primaries")
+_TRACKS = ("audio", "subtitle", "attachment")
 
 
 def compare(before: Media, after: Media) -> list[str]:
     """What the new file lost or changed, from what ffprobe tells of both."""
     old, new = before.picture, after.picture
     if new is None:
-        return ["El archivo nuevo no tiene vídeo"]
+        return [tr("The new file has no video")]
     problems = []
     if new.codec != "hevc":
-        problems.append(f"El vídeo nuevo no es HEVC ({new.codec})")
+        problems.append(tr("The new video is not HEVC ({codec})", codec=new.codec))
     if (old.width, old.height) != (new.width, new.height):
-        problems.append(f"Cambió el tamaño de la imagen: {old.width}x{old.height} → "
-                        f"{new.width}x{new.height}")
+        problems.append(tr("The picture size changed: {before} → {after}",
+                           before=f"{old.width}x{old.height}", after=f"{new.width}x{new.height}"))
     if old.sample_aspect and new.sample_aspect and old.sample_aspect != new.sample_aspect:
-        problems.append(f"Cambió la forma del píxel: {old.sample_aspect} → {new.sample_aspect}")
+        problems.append(tr("The pixel shape changed: {before} → {after}",
+                           before=old.sample_aspect, after=new.sample_aspect))
     if new.depth < old.depth:
-        problems.append(f"Perdió profundidad de color: {old.depth} → {new.depth} bits")
+        problems.append(tr("It lost color depth: {before} → {after} bits",
+                           before=old.depth, after=new.depth))
     if _detail(old.pix_fmt) != _detail(new.pix_fmt):
-        problems.append(f"Cambió el detalle de color: {_detail(old.pix_fmt)} → "
-                        f"{_detail(new.pix_fmt)}")
+        problems.append(tr("The color detail changed: {before} → {after}",
+                           before=_detail(old.pix_fmt), after=_detail(new.pix_fmt)))
     was, now = _rate(old.frame_rate) or old.fps, _rate(new.frame_rate) or new.fps
     if was and abs(now - was) > was * 0.001:
-        problems.append(f"Cambió la cadencia: {was:.3f} → {now:.3f} fps".replace(".000", ""))
-    for name, word in _COLOURS:
+        problems.append(tr("The frame rate changed: {before} → {after} fps",
+                           before=_fps(was), after=_fps(now)))
+    for name in _COLOURS:
         said = getattr(old, name)
         if said and getattr(new, name) != said:
-            problems.append(f"Cambió el color ({word}): {said} → {getattr(new, name) or 'nada'}")
+            problems.append(tr("The color {word} changed: {before} → {after}",
+                               word=_colour_word(name), before=said,
+                               after=getattr(new, name) or tr("none")))
     if old.light != new.light:
-        problems.append(f"Cambió el tipo de imagen: {old.light or 'normal'} → "
-                        f"{new.light or 'normal'}")
+        problems.append(tr("The kind of picture changed: {before} → {after}",
+                           before=old.light or tr("normal"), after=new.light or tr("normal")))
     if old.hdr != new.hdr:
-        problems.append("Cambiaron los metadatos HDR (la luz para la que se hizo la película)")
+        problems.append(tr("The HDR metadata changed (the light the film was made for)"))
     if abs(after.duration - before.duration) > max(1.0, before.duration * 0.0005):
-        problems.append(f"Cambió la duración: {before.duration:.1f} → {after.duration:.1f} s")
+        problems.append(tr("The length changed: {before:.1f} → {after:.1f} s",
+                           before=before.duration, after=after.duration))
     if after.chapters != before.chapters:
-        problems.append(f"Cambiaron los capítulos: tenía {before.chapters} y tiene {after.chapters}")
+        problems.append(tr("The chapters changed: it had {before} and has {after}",
+                           before=before.chapters, after=after.chapters))
     title = before.tags.get("title")
     if title and after.tags.get("title") != title:
-        problems.append(f"Cambió el título: «{title}» → «{after.tags.get('title', '')}»")
-    for kind, word in _TRACKS:
-        problems += _tracks(_of(before, kind), _of(after, kind), kind, word)
+        problems.append(tr("The title changed: {change}",
+                           change=_quoted(title, after.tags.get("title", ""))))
+    for kind in _TRACKS:
+        problems += _tracks(_of(before, kind), _of(after, kind), kind)
     had, has = _covers(before), _covers(after)
     if len(had) != len(has):
-        problems.append(f"Falta la carátula: tenía {len(had)} y tiene {len(has)}")
+        problems.append(tr("A cover is missing: it had {before} and has {after}",
+                           before=len(had), after=len(has)))
     elif had != has:
-        problems.append("Cambió la carátula: " + ", ".join(
-            f"«{was[1] or was[0]}» → «{now[1] or now[0]}»"
-            for was, now in zip(had, has) if was != now))
+        problems.append(tr("The cover changed: {changes}", changes=", ".join(
+            _quoted(was[1] or was[0], now[1] or now[0])
+            for was, now in zip(had, has) if was != now)))
     return problems
 
 
@@ -65,39 +74,79 @@ def frames(encoded: int, dropped: int, repeated: int, decoded: int) -> list[str]
     """What the counts of frames tell: `encoded` went into the new file,
     `decoded` could be read back from it."""
     if encoded <= 0:
-        return ["La codificación no produjo ningún fotograma"]
+        return [tr("The encode produced no frames")]
     problems = []
     if dropped:
-        problems.append(f"ffmpeg descartó {dropped} fotogramas")
+        problems.append(plural(dropped, "ffmpeg dropped {count} frame",
+                               "ffmpeg dropped {count} frames"))
     if repeated:
-        problems.append(f"ffmpeg repitió {repeated} fotogramas")
+        problems.append(plural(repeated, "ffmpeg repeated {count} frame",
+                               "ffmpeg repeated {count} frames"))
     if decoded != encoded:
-        problems.append(f"Del archivo nuevo se leen {decoded} fotogramas de {encoded}")
+        problems.append(tr("Only {decoded} of {encoded} frames can be read from the new file",
+                           decoded=decoded, encoded=encoded))
     return problems
 
 
-def _tracks(old: list[Stream], new: list[Stream], kind: str, word: str) -> list[str]:
+def _tracks(old: list[Stream], new: list[Stream], kind: str) -> list[str]:
     if len(old) != len(new):
-        return [f"Faltan pistas de {word}: tenía {len(old)} y tiene {len(new)}"]
+        return [_missing(kind, len(old), len(new))]
     problems = []
     for number, (was, now) in enumerate(zip(old, new), 1):
-        which = f"Pista de {word} {number}"
+        which = _track(kind, number)
         if kind == "attachment":
             if was.filename != now.filename:
-                problems.append(f"{which}: cambió el nombre («{was.filename}» → «{now.filename}»)")
+                problems.append(tr("{track}: the name changed ({change})", track=which,
+                                   change=_quoted(was.filename, now.filename)))
             continue
         if was.codec != now.codec:
-            problems.append(f"{which}: cambió el códec ({was.codec} → {now.codec})")
+            problems.append(tr("{track}: the codec changed ({before} → {after})", track=which,
+                               before=was.codec, after=now.codec))
         elif was.channels != now.channels:
-            problems.append(f"{which}: cambiaron los canales ({was.channels} → {now.channels})")
+            problems.append(tr("{track}: the channels changed ({before} → {after})",
+                               track=which, before=was.channels, after=now.channels))
         elif _language(was) != _language(now):
-            problems.append(f"{which}: cambió el idioma ({was.language} → {now.language})")
+            problems.append(tr("{track}: the language changed ({before} → {after})",
+                               track=which, before=was.language, after=now.language))
         elif was.title != now.title:
-            problems.append(f"{which}: cambió su título («{was.title}» → «{now.title}»)")
+            problems.append(tr("{track}: its title changed ({change})", track=which,
+                               change=_quoted(was.title, now.title)))
         elif was.flags != now.flags:
             changed = ", ".join(sorted(was.flags ^ now.flags))
-            problems.append(f"{which}: cambió la marca {changed}")
+            problems.append(tr("{track}: the {flags} flag changed", track=which, flags=changed))
     return problems
+
+
+def _missing(kind: str, had: int, has: int) -> str:
+    if kind == "audio":
+        return tr("Audio tracks are missing: it had {before} and has {after}",
+                  before=had, after=has)
+    if kind == "subtitle":
+        return tr("Subtitle tracks are missing: it had {before} and has {after}",
+                  before=had, after=has)
+    return tr("Attachments are missing: it had {before} and has {after}", before=had, after=has)
+
+
+def _track(kind: str, number: int) -> str:
+    if kind == "audio":
+        return tr("Audio track {number}", number=number)
+    if kind == "subtitle":
+        return tr("Subtitle track {number}", number=number)
+    return tr("Attachment {number}", number=number)
+
+
+def _colour_word(name: str) -> str:
+    return {"color_range": tr("range"), "color_space": tr("matrix"),
+            "color_transfer": tr("transfer"), "color_primaries": tr("primaries")}[name]
+
+
+def _quoted(before: str, after: str) -> str:
+    """Two names, the old and the new, each between the quotes of the language."""
+    return tr("“{before}” → “{after}”", before=before, after=after)
+
+
+def _fps(rate: float) -> str:
+    return f"{rate:.3f}".replace(".000", "")
 
 
 def _of(film: Media, kind: str) -> list[Stream]:

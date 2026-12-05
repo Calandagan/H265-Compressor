@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from h265_compressor.core.media import Media
+from h265_compressor.i18n import plural, tr
 
 # Written in the files this program makes, so it never compresses them again:
 # every new pass would lose a little quality for almost no space.
@@ -49,41 +50,43 @@ def judge(film: Media, rules: Rules) -> Verdict:
     """Whether the film is worth measuring, from what its headers say."""
     picture = film.picture
     if picture is None or not picture.width or not picture.height:
-        return _no("no_video", "No tiene vídeo")
+        return _no("no_video", tr("It has no video"))
     if film.duration <= 0:
-        return _no("no_length", "No se pudo leer su duración")
+        return _no("no_length", tr("Its length could not be read"))
     if len(film.pictures) > 1:
-        return _no("several_videos", "Tiene más de una pista de vídeo")
+        return _no("several_videos", tr("It has more than one video track"))
     if marked(film):
-        return _no("ours", "Ya lo comprimió esta herramienta")
+        return _no("ours", tr("This tool already compressed it"))
     if picture.remade_with:
-        return _no("recompressed", f"Ya recomprimido con {picture.remade_with}: "
-                                   "no se le da otra pasada")
+        return _no("recompressed", tr("Already recompressed with {encoder}: it gets no "
+                                      "second pass", encoder=picture.remade_with))
     if picture.codec == "hevc" and picture.x265_crf >= _SQUEEZED:
-        return _no("recompressed", f"x265 ya lo comprimió a CRF {picture.x265_crf:g}: "
-                                   "no se le da otra pasada")
+        return _no("recompressed", tr("x265 already compressed it at CRF {crf:g}: it gets "
+                                      "no second pass", crf=picture.x265_crf))
     if picture.codec in _EFFICIENT:
-        return _no("efficient", f"Ya usa un códec más eficiente ({picture.codec.upper()})")
+        return _no("efficient", tr("It already uses a more efficient codec ({codec})",
+                                   codec=picture.codec.upper()))
     if picture.dolby_vision:
-        return _no("dolby_vision", "Dolby Vision: recodificarlo lo estropearía")
+        return _no("dolby_vision", tr("Dolby Vision: re-encoding it would ruin it"))
     if picture.dynamic:
-        return _no("hdr10_plus", "HDR dinámico (HDR10+): recodificarlo perdería esos metadatos")
+        return _no("hdr10_plus", tr("Dynamic HDR (HDR10+): re-encoding it would lose that "
+                                    "metadata"))
     if picture.light and rules.skip_hdr:
-        return _no("hdr", f"{picture.light}: se deja como está")
+        return _no("hdr", tr("{light}: left as it is", light=picture.light))
     if picture.interlaced:
-        return _no("interlaced", "Vídeo entrelazado: se deja como está")
+        return _no("interlaced", tr("Interlaced video: left as it is"))
     if picture.rotation % 360:
-        return _no("rotated", "Vídeo girado con una marca de rotación: se deja como está")
+        return _no("rotated", tr("Video rotated with a rotation flag: left as it is"))
     if picture.pix_fmt.startswith(_NOT_YUV):
-        return _no("colours", "Imagen RGB o con transparencia: se deja como está")
+        return _no("colours", tr("RGB picture or picture with transparency: left as it is"))
     if suffix_for(film).lower() not in MP4_FAMILY and any(
             cover.codec not in COVERS for cover in covers(film)):
-        return _no("cover", "Tiene una carátula de un tipo que no se podría conservar")
+        return _no("cover", tr("It has a cover of a kind that could not be kept"))
     if picture.codec == "hevc" and rules.skip_hevc:
-        return _no("hevc", "Ya es HEVC")
+        return _no("hevc", tr("Already HEVC"))
     lost = film.count("data")
-    notes = (f"No se conservan {lost} pistas de datos" if lost > 1
-             else "No se conserva 1 pista de datos",) if lost else ()
+    notes = (plural(lost, "{count} data track is not kept",
+                    "{count} data tracks are not kept"),) if lost else ()
     return Verdict(True, notes=notes)
 
 

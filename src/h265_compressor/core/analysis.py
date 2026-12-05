@@ -17,6 +17,7 @@ from h265_compressor.core.commands import Encoder
 from h265_compressor.core.media import Media
 from h265_compressor.core.quality import Score, Target
 from h265_compressor.core.search import Probe, search
+from h265_compressor.i18n import tr
 
 PIECE_SECONDS = 10.0
 _SECONDS_PER_PIECE = 360.0  # one piece for every six minutes of film
@@ -64,7 +65,8 @@ def analyse(film: Media, encoder: Encoder, target: Target, min_saving: float, to
     scores: dict[float, Score] = {}
     try:
         for n, (at, piece) in enumerate(zip(starts, pieces)):
-            tell(0.1 * n / len(pieces), f"Cortando muestras ({n + 1} de {len(pieces)})")
+            tell(0.1 * n / len(pieces), tr("Cutting samples ({number} of {total})",
+                                           number=n + 1, total=len(pieces)))
             tools.cut(film.path, film.picture.index, at, seconds, piece)
         source_bytes = sum(piece.stat().st_size for piece in pieces)
 
@@ -73,7 +75,9 @@ def analyse(film: Media, encoder: Encoder, target: Target, min_saving: float, to
             size = 0
             for n, (piece, out) in enumerate(zip(pieces, encoded)):
                 done = (len(scores) + n / len(pieces)) / max(_EXPECTED_TRIES, len(scores) + 1)
-                tell(0.1 + 0.9 * done, f"Probando {name} {number:g} (muestra {n + 1} de {len(pieces)})")
+                tell(0.1 + 0.9 * done, tr("Trying {setting} {value:g} (sample {number} of "
+                                          "{total})", setting=name, value=number, number=n + 1,
+                                          total=len(pieces)))
                 tools.encode_piece(piece, out, encoder, number, film.picture)
                 size += out.stat().st_size
                 frames += tools.score(out, piece)

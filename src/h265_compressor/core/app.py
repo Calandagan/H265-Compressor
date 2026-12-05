@@ -24,6 +24,7 @@ from h265_compressor.core.media import Media
 from h265_compressor.core.plan import Rules
 from h265_compressor.core.process import Control, Stopped, ToolFailed
 from h265_compressor.core.tools import Found
+from h265_compressor.i18n import LANGUAGES, plural, set_language, tr
 
 CPU_PRESETS = ("fast", "medium", "slow", "slower")
 GPU_PRESETS = ("p5", "p6", "p7")
@@ -34,6 +35,7 @@ DEFAULTS = {
     "keep": "trash", "backup_folder": "",
     # Not "skip_hevc": earlier versions saved that one as no without being asked.
     "skip_source_hevc": True, "skip_hdr": True, "low_priority": True,
+    "language": "en",
 }
 _PROBES_AT_ONCE = 4
 
@@ -143,7 +145,7 @@ class App:
             if self._scanning:
                 return
             if self._working or self._queue:
-                self._note = "Termina o detén la cola antes de volver a escanear"
+                self._note = tr("Finish or stop the queue before scanning again")
                 self._bump()
                 return
             self._scanning = True
@@ -164,7 +166,7 @@ class App:
             notes: list[str] = []
             for folder in folders:
                 if not Path(folder).is_dir():
-                    notes.append(f"No existe la carpeta {folder}")
+                    notes.append(tr("The folder {folder} does not exist", folder=folder))
                     continue
                 found += _videos(Path(folder), recursive)
             found = _once(found)
@@ -174,20 +176,24 @@ class App:
                 # An original kept there is not a film to compress: its own
                 # film would then be undone with a compressed "original".
                 found = [path for path in found if not _inside(path, vault)]
-                notes.append(f"No se muestran {len(kept)} originales guardados en {vault}")
+                notes.append(plural(len(kept), "{count} original kept in {folder} is not shown",
+                                    "{count} originals kept in {folder} are not shown",
+                                    folder=vault))
             sorted_out = swap.sort_out(found)
             films = list(sorted_out.films)
             for aside, name in sorted_out.stranded:
                 if swap.recover(aside, name):
                     films.append(name)
-                    notes.append(f"Un cambio de archivo quedó a medias y «{name.name}» estaba "
-                                 f"sin su nombre: se le ha devuelto")
+                    notes.append(tr("An exchange of files was left half done and “{name}” was "
+                                    "without its name: it has been given back", name=name.name))
                 else:
                     films.append(aside)
             scraps = sorted_out.scraps
             if scraps:
-                notes.append(f"Una sesión interrumpida dejó {len(scraps)} archivo(s) a medias que "
-                             f"puedes borrar: {scraps[0]}" + (" y otros" if len(scraps) > 1 else ""))
+                notes.append(plural(len(scraps), "An interrupted session left {count} half-made "
+                                    "file you can delete: {first}",
+                                    "An interrupted session left {count} half-made files you "
+                                    "can delete: {first} and others", first=scraps[0]))
             with self._lock:
                 self._note = " · ".join(notes)
             films.sort(key=lambda path: (str(path.parent).lower(), path.name.lower()))
@@ -225,8 +231,8 @@ class App:
                                            size=item.size)
             except (media.Unreadable, OSError):
                 with self._lock:
-                    item.state, item.text, item.reason = "failed", "No se pudo leer el archivo", \
-                        "unreadable"
+                    item.state, item.text, item.reason = "failed", \
+                        tr("The file could not be read"), "unreadable"
                     self._touch(item)
                 return
             self.store.keep_media(film, item.mtime)
@@ -263,7 +269,7 @@ class App:
         item.quality = found.quality
         item.vmaf = found.score.mean if found.score else None
         item.low = found.score.low if found.score else None
-        item.text = f"Ahorro previsto {found.saving:.0%}"
+        item.text = tr("Expected saving {saving:.0%}", saving=found.saving)
 
     def _show_tries(self, item: Item, found: Analysis) -> None:
         """Put on a film who measured it and every number that was tried, the
@@ -343,9 +349,10 @@ class App:
                     self._empty_queue()
             except ToolFailed as error:
                 said = error.said.strip().splitlines()
-                self._fail(item, f"ffmpeg falló: {said[-1] if said else error.code}", "tool")
+                self._fail(item, tr("ffmpeg failed: {said}",
+                                    said=said[-1] if said else error.code), "tool")
             except Exception as error:  # noqa: BLE001 - one film must not end the queue
-                self._fail(item, f"Error inesperado: {error}", "error")
+                self._fail(item, tr("Unexpected error: {error}", error=error), "error")
             finally:
                 with self._lock:
                     # A stop that came when no tool was running any more (the
@@ -507,6 +514,7 @@ class App:
 
     def _apply_settings(self) -> None:
         self.tools.low_priority = self._settings["low_priority"]
+        set_language(self._settings["language"])
 
     def _touch(self, item: Item) -> None:
         self._version += 1
@@ -548,7 +556,7 @@ def _clean(changes: dict, base: dict) -> dict:
     """`base` with the changes that make sense; the others are left out."""
     told = dict(base)
     choices = {"mode": ("cpu", "gpu"), "cpu_preset": CPU_PRESETS, "gpu_preset": GPU_PRESETS,
-               "level": tuple(quality.TARGETS), "keep": swap.KEEPING}
+               "level": tuple(quality.TARGETS), "keep": swap.KEEPING, "language": LANGUAGES}
     for name, value in (changes or {}).items():
         if name in choices:
             if value in choices[name]:

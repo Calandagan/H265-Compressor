@@ -88,7 +88,7 @@ class TheNewFileTakesThePlaceOfTheOld(Files):
         done = swap.swap(source, new, ".mkv", keep="trash", trash=Bin(broken=True))
 
         self.assertEqual(done.backup.read_bytes(), b"the old picture")
-        self.assertIn("papelera", done.note)
+        self.assertIn("Recycle Bin", done.note)
         self.assertEqual(source.read_bytes(), b"new")
 
     def test_the_original_is_deleted_only_when_asked(self):
@@ -265,7 +265,7 @@ class MovingToAnotherDisk(Files):
         self.assertEqual(list(vault.iterdir()), [])
         self.assertEqual(done.backup, self.folder / "Film.2000.1080p.original.mkv")
         self.assertEqual(done.backup.read_bytes(), b"the old picture")
-        self.assertIn("carpeta de copias", done.note)
+        self.assertIn("backup folder", done.note)
 
     def test_an_original_that_cannot_be_written_leaves_all_the_same(self):
         source, new = self.film()

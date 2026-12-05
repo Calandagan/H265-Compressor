@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from h265_compressor.i18n import tr
+
 KEEPING = ("trash", "keep", "folder", "delete")
 # The file being made ends like this, after the extension it will have. It is
 # not a video extension on purpose: whoever watches the folder (Jellyfin, Plex)
@@ -89,25 +91,27 @@ def swap(source: Path, new: Path, suffix: str, keep: str, trash: Callable[[Path]
         raise ValueError(f"unknown way of keeping the original: {keep}")
     final = source.with_suffix(suffix)
     if not source.exists():
-        raise SwapError(f"El original ya no está: {source.name}")
+        raise SwapError(tr("The original is no longer there: {name}", name=source.name))
     if final != source and final.exists():
-        raise SwapError(f"Ya existe un archivo llamado {final.name}")
+        raise SwapError(tr("A file named {name} already exists", name=final.name))
     times = os.stat(source)
     backup = _free(source.with_name(f"{source.stem}.original{source.suffix}"))
     try:
         _rename(source, backup)
     except OSError as error:
-        raise SwapError(f"No se pudo apartar el original: {error}") from None
+        raise SwapError(tr("The original could not be set aside: {error}",
+                           error=error)) from None
     try:
         _rename(new, final)
     except OSError as error:
         try:
             _rename(backup, source)
         except OSError:
-            raise Stranded("No se pudo colocar el archivo nuevo ni devolver el original a su "
-                           f"nombre: está intacto como «{backup.name}» y vuelve a su nombre al "
-                           "explorar la carpeta", backup) from None
-        raise SwapError(f"No se pudo colocar el archivo nuevo: {error}") from None
+            raise Stranded(tr("The new file could not be put in place, nor the original given "
+                              "back its name: it is intact as “{name}” and gets its name back "
+                              "when the folder is scanned", name=backup.name), backup) from None
+        raise SwapError(tr("The new file could not be put in place: {error}",
+                           error=error)) from None
     _copy_times(final, times)
     try:
         if keep == "trash":
@@ -122,10 +126,20 @@ def swap(source: Path, new: Path, suffix: str, keep: str, trash: Callable[[Path]
             _move(backup, kept)
             backup = kept
     except OSError as error:
-        where = {"trash": "enviar el original a la papelera", "delete": "borrar el original",
-                 "folder": "mover el original a la carpeta de copias"}[keep]
-        return Swapped(final, backup, f"No se pudo {where} ({error}): sigue junto al archivo")
+        return Swapped(final, backup, _not_kept(keep, error))
     return Swapped(final, backup)
+
+
+def _not_kept(keep: str, error: OSError) -> str:
+    """What to say when the original could not go where it was asked to."""
+    if keep == "trash":
+        return tr("The original could not be sent to the Recycle Bin ({error}): it is still "
+                  "beside the file", error=error)
+    if keep == "delete":
+        return tr("The original could not be deleted ({error}): it is still beside the file",
+                  error=error)
+    return tr("The original could not be moved to the backup folder ({error}): it is still "
+              "beside the file", error=error)
 
 
 def restore(source: Path, final: Path, backup: Path, trash: Callable[[Path], None]) -> str:
@@ -135,16 +149,17 @@ def restore(source: Path, final: Path, backup: Path, trash: Callable[[Path], Non
     person should know, if there is anything.
     """
     if not backup.exists():
-        raise SwapError(f"El original ya no está en {backup}")
+        raise SwapError(tr("The original is no longer at {backup}", backup=backup))
     if final != source and source.exists():
-        raise SwapError(f"Ya existe un archivo llamado {source.name}")
+        raise SwapError(tr("A file named {name} already exists", name=source.name))
     aside = None
     if final.exists():
         aside = _free(temp_for(final, final.suffix))
         try:
             _rename(final, aside)
         except OSError as error:
-            raise SwapError(f"No se pudo apartar el archivo comprimido: {error}") from None
+            raise SwapError(tr("The compressed file could not be set aside: {error}",
+                               error=error)) from None
     try:
         _move(backup, source)
     except OSError as error:
@@ -152,15 +167,17 @@ def restore(source: Path, final: Path, backup: Path, trash: Callable[[Path], Non
             try:
                 _rename(aside, final)
             except OSError:
-                raise SwapError(f"No se pudo restaurar el original ({error}): sigue en {backup}, "
-                                f"y el archivo comprimido quedó como «{aside.name}»") from None
-        raise SwapError(f"No se pudo restaurar el original: {error}") from None
+                raise SwapError(tr("The original could not be restored ({error}): it is still "
+                                   "in {backup}, and the compressed file was left as “{name}”",
+                                   error=error, backup=backup, name=aside.name)) from None
+        raise SwapError(tr("The original could not be restored: {error}",
+                           error=error)) from None
     if aside is not None:
         try:
             trash(aside)
         except OSError:
-            return (f"El original está de vuelta. El archivo comprimido no se pudo enviar a la "
-                    f"papelera: quedó como «{aside.name}»")
+            return tr("The original is back. The compressed file could not be sent to the "
+                      "Recycle Bin: it was left as “{name}”", name=aside.name)
     return ""
 
 

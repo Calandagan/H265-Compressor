@@ -19,6 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from h265_compressor.i18n import language, tr
+
 STATIC = Path(__file__).resolve().parent / "static"
 _KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon",
@@ -97,8 +99,10 @@ class Server:
         return hmac.compare_digest(token.encode("utf-8"), self.token.encode("utf-8"))
 
     def page(self) -> bytes:
+        """The page, with the key of the api and the language it is shown in."""
         text = (self.static / "index.html").read_text(encoding="utf-8")
-        return text.replace("{{token}}", self.token).encode("utf-8")
+        return text.replace("{{token}}", self.token).replace(
+            "{{lang}}", language()).encode("utf-8")
 
     def file(self, name: str) -> tuple[bytes, str] | None:
         """A file of the page, by its plain name."""
@@ -120,7 +124,7 @@ class Server:
             return self.app.history()
         if path == "/api/browse":
             return browse(str(asked.get("path", "")))
-        raise Refused("No existe", 404)
+        raise Refused(tr("Not found"), 404)
 
     def post(self, path: str, told: dict) -> object:
         app = self.app
@@ -129,7 +133,7 @@ class Server:
         elif path == "/api/enqueue":
             action = told.get("action", "compress")
             if action not in ("compress", "measure"):
-                raise Refused("No sé hacer eso")
+                raise Refused(tr("Unknown action"))
             app.enqueue(_numbers(told.get("ids")), action)
         elif path == "/api/dequeue":
             app.dequeue(_numbers(told.get("ids")))
@@ -137,7 +141,7 @@ class Server:
             what = {"pause": app.pause, "resume": app.resume, "stop": lambda: app.stop(now=True),
                     "stop_after": lambda: app.stop(now=False)}.get(told.get("do"))
             if what is None:
-                raise Refused("No sé hacer eso")
+                raise Refused(tr("Unknown action"))
             what()
         elif path == "/api/settings":
             return app.change_settings(told)
@@ -145,13 +149,13 @@ class Server:
             try:
                 return {"ok": True, "note": app.undo(_number(told.get("number"), int))}
             except (ValueError, OSError) as error:
-                raise Refused(str(error) or "No se puede deshacer") from error
+                raise Refused(str(error) or tr("It cannot be undone")) from error
         elif path == "/api/reveal":
             reveal(app, _number(told.get("id"), int))
         elif path == "/api/quit":
             self.quit.set()
         else:
-            raise Refused("No existe", 404)
+            raise Refused(tr("Not found"), 404)
         return {"ok": True}
 
 
@@ -166,7 +170,7 @@ def browse(path: str) -> dict:
     try:
         inside = [entry for entry in os.scandir(folder) if _a_folder_to_show(entry)]
     except OSError as error:
-        raise Refused(f"No se puede abrir {path}") from error
+        raise Refused(tr("{path} cannot be opened", path=path)) from error
     inside.sort(key=lambda entry: entry.name.lower())
     return {"path": str(folder), "parent": "" if folder.parent == folder else str(folder.parent),
             "folders": [{"name": entry.name, "path": entry.path} for entry in inside]}
@@ -178,7 +182,7 @@ def reveal(app, number: int) -> None:
         if item["id"] == number and os.name == "nt" and Path(item["path"]).exists():
             subprocess.Popen(["explorer", "/select,", item["path"]])  # noqa: S603, S607
             return
-    raise Refused("Ese archivo ya no está")
+    raise Refused(tr("That file is no longer there"))
 
 
 def _a_folder_to_show(entry: os.DirEntry) -> bool:
@@ -198,18 +202,18 @@ def _number(value, kind):
             raise ValueError
         return kind(value)
     except (TypeError, ValueError) as error:
-        raise Refused("Falta un número") from error
+        raise Refused(tr("A number is missing")) from error
 
 
 def _numbers(value) -> list[int]:
     if not isinstance(value, list):
-        raise Refused("Falta la lista de películas")
+        raise Refused(tr("The list of films is missing"))
     return [_number(one, int) for one in value]
 
 
 def _texts(value) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(one, str) for one in value):
-        raise Refused("Falta la lista de carpetas")
+        raise Refused(tr("The list of folders is missing"))
     return value
 
 
@@ -229,7 +233,7 @@ def _handler(server: Server):
                 length = -1
             if not 0 <= length <= _BIGGEST_BODY:
                 self.close_connection = True
-                return self._send(400, {"error": "Petición demasiado grande"})
+                return self._send(400, {"error": tr("The request is too large")})
             self._answer(self.rfile.read(length))
 
         def _answer(self, body: bytes | None) -> None:
@@ -241,7 +245,7 @@ def _handler(server: Server):
             except (BrokenPipeError, ConnectionError):
                 self.close_connection = True
             except Exception as error:  # noqa: BLE001 - the page must get an answer
-                self._send(500, {"error": f"Error inesperado: {error}"})
+                self._send(500, {"error": tr("Unexpected error: {error}", error=error)})
             finally:
                 server.leaving()
 
@@ -249,27 +253,27 @@ def _handler(server: Server):
             parts = urlsplit(self.path)
             path = unquote(parts.path)
             if not server.known(self.headers.get("Host", ""), self.headers.get("Origin", "")):
-                raise Refused("No", 403)
+                raise Refused(tr("Not allowed"), 403)
             if not path.startswith("/api/"):
                 if body is not None:
-                    raise Refused("No existe", 404)
+                    raise Refused(tr("Not found"), 404)
                 if path == "/":
                     return self._send(200, server.page(), _KINDS[".html"])
                 found = server.file(path[len("/static/"):]) if path.startswith("/static/") else None
                 if found is None:
-                    raise Refused("No existe", 404)
+                    raise Refused(tr("Not found"), 404)
                 return self._send(200, *found)
             if not server.holds(self.headers.get("X-Token", "")):
-                raise Refused("No", 403)
+                raise Refused(tr("Not allowed"), 403)
             if body is None:
                 asked = {name: values[-1] for name, values in parse_qs(parts.query).items()}
                 return self._send(200, server.get(path, asked))
             try:
                 told = json.loads(body.decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError) as error:
-                raise Refused("No se entiende la petición") from error
+                raise Refused(tr("The request cannot be understood")) from error
             if not isinstance(told, dict):
-                raise Refused("No se entiende la petición")
+                raise Refused(tr("The request cannot be understood"))
             self._send(200, server.post(path, told))
 
         def _send(self, status: int, what, kind: str = "application/json; charset=utf-8") -> None:

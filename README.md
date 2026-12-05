@@ -8,7 +8,7 @@
 Re-encodes the picture to 10-bit HEVC (H.265) only when it is worth it<br>
 and only if the result is faithful to the original.
 
-![Version 3.0.0](https://img.shields.io/badge/version-3.0.0-3f3f46?style=flat-square&labelColor=18181b)
+![Version 3.1.0](https://img.shields.io/badge/version-3.1.0-3f3f46?style=flat-square&labelColor=18181b)
 ![Windows](https://img.shields.io/badge/platform-Windows-3f3f46?style=flat-square&labelColor=18181b)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11+-3f3f46?style=flat-square&labelColor=18181b)
 ![License GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-3f3f46?style=flat-square&labelColor=18181b)
@@ -26,19 +26,6 @@ and only if the result is faithful to the original.
 </picture>
 
 </div>
-
-<details>
-<summary>Español</summary>
-
-<br>
-
-H265 Compressor reduce el peso de una biblioteca de vídeo recodificando la imagen a HEVC de
-10 bits con ffmpeg, solo cuando compensa y solo si el resultado es fiel al original: mide
-cada película con VMAF antes y después, deja intactas las demás pistas, nunca da una segunda
-pasada a lo que ya estaba comprimido y permite deshacer. La interfaz del programa está en
-español; esta página, en inglés.
-
-</details>
 
 ## The idea
 
@@ -68,7 +55,7 @@ When in doubt, the file is left as it is.
 2. It needs **ffmpeg**, which is not included. Any build with `libx265` and `libvmaf` will
    do; the "full" build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) has both. Put
    `ffmpeg.exe` and `ffprobe.exe` in an `ffmpeg` folder next to the program, or on the
-   Windows PATH. *Ajustes → Herramientas* (settings → tools) shows what it found.
+   Windows PATH. *Settings → Tools* shows what it found.
 
 The executable is not signed, so the first time Windows may warn with "Windows protected
 your PC": *More info* → *Run anyway*.
@@ -76,24 +63,21 @@ your PC": *More info* → *Run anyway*.
 ## How to use it
 
 Open `H265Compressor.exe`. A window opens (Edge or Chrome in app mode; if neither is there,
-the default browser). The interface is in Spanish; tabs and buttons are named here as they
-appear on screen.
+the default browser). The interface is in English; Spanish can be chosen in
+*Settings → Language*. Tabs and buttons are named here as they appear on screen.
 
-- **Biblioteca** (library) — add folders and press *Escanear* (scan). The list is
-  remembered: later scans only read what has changed. Select files (click, Shift+click for a
-  range, or the box in the header) and press:
-  - *Medir ahorro* (measure saving): works out how much each one would shrink, without
-    touching anything. On every measured file, the *Pruebas* (trials) button shows all the
-    settings that were tried (CRF with the CPU, CQ with the graphics card): how much margin
-    each one leaves over the score asked for, how much it would save and what size the file
-    would end up.
-  - *Comprimir* (compress): queues them in the order they are shown in the list.
-- **Actividad** (activity) — what is being done, with pause, *Detener al terminar este*
-  (stop after this one) and *Detener ahora* (stop now: it discards what it has done so far;
-  the original stays intact).
-- **Historial** (history) — before and after of each file, the setting used, VMAF and
-  *Deshacer* (undo).
-- **Ajustes** (settings) — see [below](#settings).
+- **Library** — add folders and press *Scan*. The list is remembered: later scans only read
+  what has changed. Select files (click, Shift+click for a range, or the box in the header)
+  and press:
+  - *Measure saving*: works out how much each one would shrink, without touching anything.
+    On every measured file, the *Trials* button shows all the settings that were tried (CRF
+    with the CPU, CQ with the graphics card): how much margin each one leaves over the score
+    asked for, how much it would save and what size the file would end up.
+  - *Compress*: queues them in the order they are shown in the list.
+- **Activity** — what is being done, with *Pause*, *Stop after this one* and *Stop now* (it
+  discards what it has done so far; the original stays intact).
+- **History** — before and after of each file, the setting used, VMAF and *Undo*.
+- **Settings** — see [below](#settings).
 
 <table>
 <tr>
@@ -134,8 +118,8 @@ and `--port N` (another port).
    recompression, even if this program did not do it: an HEVC that says it came out of
    ffmpeg with x265 or NVENC, or whose picture carries inside it the x265 signature with
    CRF 20 or higher (that signature survives even if the container is remade). They show up
-   as «Ya recomprimido» (already recompressed). HEVC files that came that way from the
-   source, and HDR10/HLG, are skipped by default.
+   as “Already recompressed”. HEVC files that came that way from the source, and HDR10/HLG,
+   are skipped by default.
 2. **It measures before encoding.** It cuts between 3 and 8 ten-second samples spread over
    the film, encodes them with different settings and compares them with the original using
    VMAF (matching frame by frame). It looks for the setting that saves the most and still
@@ -160,7 +144,7 @@ and `--port N` (another port).
 
 Every compressed file is marked so that it is never compressed again (an `H265COMPRESSOR`
 tag in MKV; the comment and the video track's name in MP4/MOV), and noted in the
-**Historial**, from where it can be undone as long as the original is still where it was
+**History**, from where it can be undone as long as the original is still where it was
 left. When undoing, the original comes back first and only then does the compressed file go
 to the Recycle Bin; if another file that the program did not make is already under that
 name, it is not touched.
@@ -169,13 +153,14 @@ name, it is not touched.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| How to compress · *Cómo comprimir* | CPU (x265 `slow`) | The graphics card (NVENC `p7`) is about 5 times faster, but at the same quality its files are considerably bigger. |
-| Quality · *Calidad* | *Transparente* | VMAF score the result must meet: *Máxima* 96 (worst 1 % ≥ 91), *Transparente* 95 (≥ 89), *Ahorro* 93 (≥ 86). |
-| Minimum saving · *Ahorro mínimo* | 20 % | Below this, nothing is re-encoded. |
-| Original | To the Recycle Bin | Also: leave it alongside (`name.original.mkv`), move it to a folder or delete it. With the Recycle Bin, the original is restored from Windows under that `.original` name. Leaving it alongside is not a good idea in a Jellyfin library: it would see it as another video. The folder for copies is best kept outside the library. |
-| Skip HEVC · *Omitir HEVC* | Yes | Only affects HEVC files that came that way from the source (already recompressed ones are not touched whatever the setting). If turned off, they are measured and only those that shrink enough are compressed. |
-| Skip HDR · *Omitir HDR* | Yes | HDR10 keeps its metadata when re-encoded (checked with a real clip, and the program verifies it on every file), but VMAF is not designed for HDR: there the quality score is only a guide. |
-| Low priority · *Prioridad baja* | Yes | The computer and Jellyfin stay responsive while encoding. |
+| How to compress | *Maximum saving · processor* (x265 `slow`) | The graphics card (NVENC `p7`) is about 5 times faster, but at the same quality its files are considerably bigger. |
+| How much quality to keep | *Transparent* | VMAF score the result must meet: *Maximum* 96 (worst 1 % ≥ 91), *Transparent* 95 (≥ 89), *Saving* 93 (≥ 86). |
+| Minimum saving | 20 % | Below this, nothing is re-encoded. |
+| What to do with the original | *Send it to the Recycle Bin* | Also: leave it alongside (`name.original.mkv`), move it to a folder or delete it for good. With the Recycle Bin, the original is restored from Windows under that `.original` name. Leaving it alongside is not a good idea in a Jellyfin library: it would see it as another video. The folder for copies is best kept outside the library. |
+| Skip those that are already HEVC | Yes | Only affects HEVC files that came that way from the source (already recompressed ones are not touched whatever the setting). If turned off, they are measured and only those that shrink enough are compressed. |
+| Skip HDR10 and HLG | Yes | HDR10 keeps its metadata when re-encoded (checked with a real clip, and the program verifies it on every file), but VMAF is not designed for HDR: there the quality score is only a guide. |
+| Work at low priority | Yes | The computer and Jellyfin stay responsive while encoding. |
+| Language | English | English or Spanish. The page reloads in the language chosen. |
 
 ## What was measured
 
@@ -194,7 +179,7 @@ At the same VMAF score, x265 `slow` leaves files about half the size of NVENC's 
 smaller than x265 `medium`. The program does not use a fixed CRF: it looks for one for each
 film.
 
-Whole episodes of 1080p H.264 anime, from start to finish with the `.exe` (*Transparente*
+Whole episodes of 1080p H.264 anime, from start to finish with the `.exe` (*Transparent*
 quality). Size · chosen setting · VMAF of the whole film (mean / worst 1 %) · time:
 
 | Original | CPU (x265 `slow`) | Graphics card (NVENC `p7`) |
@@ -210,7 +195,7 @@ subtitles, chapters, "default" flags and cover art are identical.
 The program does not carry ffmpeg inside. It looks for `ffmpeg.exe` and `ffprobe.exe` in an
 `ffmpeg` folder next to the `.exe` and, failing that, on the Windows PATH. It needs a build
 with **libx265** and **libvmaf** (the "full" one from gyan.dev has them); **hevc_nvenc** is
-optional. *Ajustes → Herramientas* shows what it found.
+optional. *Settings → Tools* shows what it found.
 
 ## Where it keeps its things
 
@@ -229,7 +214,8 @@ connect to the internet.
   encoders it uses keeps their dynamic metadata.
 - An HEVC made with NVENC that has lost its ffmpeg tag (for example, remade with MKVToolNix)
   cannot be told apart from one that came that way from the source: NVENC leaves no
-  signature inside the picture. With *Omitir HEVC* (skip HEVC) on, it is not touched either.
+  signature inside the picture. With *Skip those that are already HEVC* on, it is not touched
+  either.
 - To look for the x265 signature, the first scan also reads the beginning of every untagged
   HEVC; after that it is stored.
 - VMAF uses its standard model (designed for 1080p); in 4K the scores are only a guide.
@@ -243,7 +229,8 @@ connect to the internet.
   the queue waits for that answer.
 - Cover art of an uncommon type (not JPEG, PNG, GIF, BMP, TIFF or WebP) makes the file be
   left as it is.
-- The interface is in Spanish. Tested on Windows 11.
+- The interface is in English, or in Spanish if chosen in *Settings → Language*. Tested on
+  Windows 11.
 
 ## Development
 
@@ -261,7 +248,7 @@ python -m pip install pyinstaller pillow; .\build.ps1              # build the .
 `test.ps1` takes the names of the tests to run (`.\test.ps1 tests.test_media`). Those in
 `test_real_ffmpeg` go through everything with the real ffmpeg on a generated clip, and are
 skipped if there is no ffmpeg with libx265 and libvmaf. `build.ps1` runs the tests, draws
-the icon and leaves `dist\H265Compressor.exe`; with `-ConFfmpeg` it also copies the ffmpeg
+the icon and leaves `dist\H265Compressor.exe`; with `-WithFfmpeg` it also copies the ffmpeg
 on the PATH to `dist\ffmpeg`.
 
 ```text

@@ -24,6 +24,7 @@ from h265_compressor.core.plan import Rules
 from h265_compressor.core.process import Stopped, ToolFailed
 from h265_compressor.core.quality import Score
 from h265_compressor.core.swap import SwapError
+from h265_compressor.i18n import tr
 
 # A new file must be at least this much smaller to be worth exchanging.
 _LEAST_GAIN = 0.05
@@ -93,16 +94,17 @@ class Engine:
         verdict = plan.judge(film, options.rules)
         if not verdict.go:
             return Result("skipped", verdict.text, verdict.reason, film.size)
-        another = _another_file(film, mtime, "desde que se exploró la carpeta: explórala de nuevo")
+        another = _another_file(film, mtime, tr("The file changed since the folder was scanned: "
+                                                "scan it again"))
         if another:
             return another
         suffix = plan.suffix_for(film)
         final = film.path.with_suffix(suffix)
         if final != film.path and final.exists():
-            return Result("failed", f"Ya existe un archivo llamado {final.name}", "name_taken",
-                          film.size)
+            return Result("failed", tr("A file named {name} already exists", name=final.name),
+                          "name_taken", film.size)
         if self.free(film.path.parent) < film.size:
-            return Result("failed", "No hay espacio libre en el disco para el archivo nuevo",
+            return Result("failed", tr("There is no free space on the disk for the new file"),
                           "no_space", film.size)
         temp = swap.temp_for(film.path, suffix)
         result = None
@@ -115,8 +117,8 @@ class Engine:
             return result
         except ToolFailed as error:
             said = error.said.strip().splitlines()
-            return Result("failed", f"ffmpeg falló: {said[-1] if said else error.code}", "tool",
-                          film.size)
+            return Result("failed", tr("ffmpeg failed: {said}",
+                                       said=said[-1] if said else error.code), "tool", film.size)
         finally:
             # After a good exchange the file is no longer here; anything else
             # that is still here is half made. Only when the original was left
@@ -130,7 +132,7 @@ class Engine:
         the person should know, if there is anything."""
         entry = self.store.entry(number)
         if entry is None or entry.get("undone") or not entry.get("backup"):
-            raise ValueError("No hay un original que restaurar")
+            raise ValueError(tr("There is no original to restore"))
         final = Path(entry["final"])
         try:
             size = final.stat().st_size
@@ -138,8 +140,9 @@ class Engine:
             size = None  # it is not there: nothing of anybody's is in the way
         if size is not None and entry.get("after") and size != entry["after"]:
             # The person put another file under that name: it is theirs.
-            raise ValueError(f"«{final.name}» ya no es el archivo que hizo esta herramienta: "
-                             f"no se toca. El original sigue en {entry['backup']}")
+            raise ValueError(tr("“{name}” is no longer the file this tool made: it is not "
+                                "touched. The original is still in {backup}",
+                                name=final.name, backup=entry["backup"]))
         try:
             note = swap.restore(Path(entry["source"]), final,
                                 Path(entry["backup"]), self.trash)
@@ -160,12 +163,12 @@ class Engine:
             last = self.tools.encode(
                 film, temp, encoder, number, mark,
                 lambda told: tell("encode", _part(told.seconds, film.duration),
-                                  f"Codificando · {told.fps:.0f} fps"))
+                                  tr("Encoding · {fps:.0f} fps", fps=told.fps)))
             read = [0]
 
             def checking(told, total=last.frame if last else 0):
                 read[0] = told.frame
-                tell("check", _part(told.frame, total), "Comprobando el archivo nuevo")
+                tell("check", _part(told.frame, total), tr("Checking the new file"))
 
             problems = verify.compare(film, self.tools.probe(temp))
             frames = self.tools.score(temp, film.path, every=options.check_every,
@@ -173,8 +176,9 @@ class Engine:
             problems += verify.frames(last.frame if last else 0, last.drop if last else 0,
                                       last.dup if last else 0, read[0])
             if problems:
-                return Result("failed", "El archivo nuevo no es fiel al original: "
-                              + "; ".join(problems), "changed", film.size)
+                return Result("failed", tr("The new file is not faithful to the original: "
+                                           "{problems}", problems="; ".join(problems)),
+                              "changed", film.size)
             score = quality.pool(frames)
             short = -whole.margin(score)
             if short <= 0:
@@ -182,20 +186,21 @@ class Engine:
             swap.discard(temp)
             lower = max(encoder.lowest, number - max(2, math.ceil(short / _GAIN_PER_POINT)))
             if number != found.quality or lower >= number:
-                return Result("failed", f"La película entera puntúa {score.mean:.1f} "
-                              f"(peores momentos {score.low:.1f}), menos de lo pedido: "
-                              "se deja el original", "quality", film.size, quality=number,
-                              score=score)
+                return Result("failed", tr("The whole film scores {mean:.1f} (worst moments "
+                                           "{low:.1f}), less than asked: the original is kept",
+                                           mean=score.mean, low=score.low),
+                              "quality", film.size, quality=number, score=score)
             number = lower
             # The pieces were kinder than the film: the films beside it start lower.
             self.store.keep_analysis(film.path, film.size, mtime, key_of(encoder, options),
                                      dataclasses.replace(found, quality=number))
         after = temp.stat().st_size
         if after > film.size * (1 - min(options.min_saving, _LEAST_GAIN)):
-            return Result("skipped", f"El archivo nuevo solo ahorraba un "
-                          f"{max(0.0, 1 - after / film.size):.0%}: se deja el original",
+            return Result("skipped", tr("The new file only saved {saving:.0%}: the original "
+                                        "is kept", saving=max(0.0, 1 - after / film.size)),
                           "no_gain", film.size, after, number, score)
-        another = _another_file(film, mtime, "mientras se codificaba: se deja como está")
+        another = _another_file(film, mtime, tr("The file changed while it was being encoded: "
+                                                "it is left as it is"))
         if another:
             return another
         try:
@@ -217,7 +222,7 @@ class Engine:
         except sqlite3.Error:
             # The film is replaced and well: only its line of the history is missing.
             entry = None
-            note = " · ".join(filter(None, [note, "No se pudo anotar en el historial"]))
+            note = " · ".join(filter(None, [note, tr("It could not be written in the history")]))
         return Result("done", note, "", film.size, after, number, score, done.final,
                       done.backup, entry)
 
@@ -233,21 +238,24 @@ def key_of(encoder: Encoder, options: Options) -> str:
 
 
 def why_not(found: Analysis) -> str:
+    """Why measuring left a film alone, for the person. Said from the code kept
+    with the measure, so it comes out in the language of the day."""
     if found.why == "small_share":
-        return "El vídeo ocupa poco del archivo: no hay qué ahorrar"
+        return tr("The video is a small part of the file: there is nothing to save")
     if found.why == "unreachable":
-        return "No se puede reducir sin que se note"
-    return f"Solo ahorraría un {max(0.0, found.saving):.0%}: no merece la pena"
+        return tr("It cannot be made smaller without it showing")
+    return tr("It would only save {saving:.0%}: not worth it", saving=max(0.0, found.saving))
 
 
-def _another_file(film: Media, mtime: int, when: str) -> Result | None:
-    """A failure to give back when the file is no longer the one that was looked at."""
+def _another_file(film: Media, mtime: int, changed: str) -> Result | None:
+    """A failure to give back when the file is no longer the one that was looked at;
+    `changed` is what to say if it changed."""
     try:
         told = film.path.stat()
     except OSError:
-        return Result("failed", "El archivo ya no está", "gone", film.size)
+        return Result("failed", tr("The file is no longer there"), "gone", film.size)
     if told.st_size != film.size or told.st_mtime_ns != mtime:
-        return Result("failed", f"El archivo cambió {when}", "changed_since", film.size)
+        return Result("failed", changed, "changed_since", film.size)
     return None
 
 

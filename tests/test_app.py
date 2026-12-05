@@ -9,6 +9,7 @@ from h265_compressor.core.app import App
 from h265_compressor.core.process import Control, ToolFailed
 from h265_compressor.core.store import Store
 from h265_compressor.core.tools import Found
+from h265_compressor.i18n import language, set_language
 from tests.fakes import FakeTools
 from tests.helpers import audio, data, told, video
 from tests.test_swap import Bin
@@ -119,7 +120,7 @@ class Scanning(Running):
         items = self.items()
 
         self.assertEqual(items["e01.mkv"]["state"], "ready")
-        self.assertIn("datos", items["e01.mkv"]["note"])
+        self.assertIn("data track", items["e01.mkv"]["note"])
         self.assertEqual(items["e02.mkv"]["note"], "")
 
     def test_a_file_ffprobe_cannot_read(self):
@@ -129,7 +130,7 @@ class Scanning(Running):
 
         item = self.items()["broken.mkv"]
         self.assertEqual(item["state"], "failed")
-        self.assertIn("leer", item["text"])
+        self.assertIn("read", item["text"])
 
     def test_a_second_scan_asks_ffprobe_nothing(self):
         self.add("b.mkv")
@@ -213,7 +214,7 @@ class Scanning(Running):
         self.scan()
 
         self.assertEqual(list(self.items()), ["a.mkv"])
-        self.assertIn("originales", self.app.changes()["status"]["note"])
+        self.assertIn("1 original kept in", self.app.changes()["status"]["note"])
 
     def test_a_film_that_only_looks_like_a_kept_original_is_listed_and_not_touched(self):
         self.add("Cut.original.mkv")
@@ -539,8 +540,8 @@ class TheSettings(Running):
                          ("cpu", "slow", "transparent"))
         self.assertEqual((settings["min_saving"], settings["keep"]), (20, "trash"))
         self.assertEqual((settings["skip_source_hevc"], settings["skip_hdr"],
-                          settings["low_priority"]),
-                         (True, True, True))
+                          settings["low_priority"], settings["language"]),
+                         (True, True, True, "en"))
 
     def test_a_change_is_still_there_the_next_day(self):
         self.app.change_settings({"level": "max", "min_saving": 35, "keep": "keep"})
@@ -574,6 +575,41 @@ class TheSettings(Running):
                          ("transparent", 20, "trash", "cpu", "slow"))
         self.assertNotIn("nonsense", settings)
         self.assertIs(settings["skip_source_hevc"], True)
+
+    def test_the_language_is_english_unless_spanish_is_chosen(self):
+        self.addCleanup(set_language, "en")
+
+        self.assertEqual(self.app.settings()["language"], "en")
+        self.assertEqual(self.app.change_settings({"language": "fr"})["language"], "en")
+        self.assertEqual(self.app.change_settings({"language": 1})["language"], "en")
+        self.assertEqual(self.app.change_settings({"language": "es"})["language"], "es")
+        self.assertEqual(self.start().settings()["language"], "es")  # the next day too
+
+    def test_settings_saved_before_there_was_a_language_are_in_english(self):
+        earlier = {name: value for name, value in self.app.settings().items()
+                   if name != "language"}
+        self.store.save_settings({**earlier, "min_saving": 35})
+
+        again = self.start()
+
+        self.assertEqual((again.settings()["language"], again.settings()["min_saving"]),
+                         ("en", 35))
+        self.assertEqual(language(), "en")
+
+    def test_in_spanish_the_program_speaks_spanish(self):
+        self.addCleanup(set_language, "en")
+        self.add("modern.mkv", codec_name="av1")
+        self.scan()
+        self.assertEqual(self.items()["modern.mkv"]["text"],
+                         "It already uses a more efficient codec (AV1)")
+
+        self.app.change_settings({"language": "es"})
+
+        self.assertEqual(language(), "es")
+        self.assertEqual(self.items()["modern.mkv"]["text"], "Ya usa un códec más eficiente (AV1)")
+        self.app.scan([str(self.root / "nowhere")])
+        self.assertTrue(self.app.wait_idle(10))
+        self.assertIn("No existe la carpeta", self.app.changes()["status"]["note"])
 
     def test_the_saving_asked_stays_within_reason(self):
         self.assertEqual(self.app.change_settings({"min_saving": 500})["min_saving"], 90)
@@ -723,7 +759,7 @@ class TheHistory(Running):
         self.run_queue("b.mkv")
         self.bin.broken = True
 
-        self.assertIn("papelera", self.app.undo(self.app.history()[0]["id"]))
+        self.assertIn("Recycle Bin", self.app.undo(self.app.history()[0]["id"]))
 
     def test_an_original_that_went_to_the_bin_cannot_be_put_back_from_here(self):
         self.add("b.mkv")

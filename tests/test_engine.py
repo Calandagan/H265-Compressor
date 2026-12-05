@@ -224,7 +224,7 @@ class FilmsLeftAsTheyAre(Compressing):
         result = self.compress(film)
 
         self.assertEqual((result.state, result.reason), ("failed", "changed"))
-        self.assertIn("audio", result.text)
+        self.assertIn("Audio", result.text)
         self.untouched(film)
 
     def test_one_whose_new_file_dropped_frames(self):
@@ -348,7 +348,7 @@ class WhenTheLastStepsGoWrong(Compressing):
 
         self.assertEqual(result.state, "done")
         self.assertIsNone(result.entry)
-        self.assertIn("historial", result.text)
+        self.assertIn("history", result.text)
         self.assertEqual(film.path.read_bytes()[:1], b"n")
         self.assertEqual(result.backup.read_bytes(), b"o" * SIZE)
 
@@ -427,7 +427,7 @@ class PuttingAnOriginalBack(Compressing):
         again = self.compress(self.film("e02.mkv"), keep="keep")
         self.bin.broken = True
 
-        self.assertIn("papelera", self.engine.undo(again.entry))
+        self.assertIn("Recycle Bin", self.engine.undo(again.entry))
 
     def test_not_without_an_original_to_return(self):
         result = self.compress(self.film())  # the original went to the bin
@@ -450,7 +450,7 @@ class PuttingAnOriginalBack(Compressing):
         with self.assertRaises(ValueError) as refused:
             self.engine.undo(result.entry)
 
-        self.assertIn("ya no es", str(refused.exception))
+        self.assertIn("no longer", str(refused.exception))
         self.assertEqual(film.path.read_bytes(), b"another film, put there by the person")
         self.assertEqual(self.bin.took, [])
         self.assertFalse(self.store.entry(result.entry)["undone"])

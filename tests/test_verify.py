@@ -103,7 +103,7 @@ class WhatMustNotChange(unittest.TestCase):
         self.one_problem(old(**COLOURS), new(**lost), "color")
 
     def test_its_length(self):
-        self.one_problem(old(), new(duration=1437.5), "duración")
+        self.one_problem(old(), new(duration=1437.5), "length")
 
     def test_a_longer_film_can_differ_a_little_more(self):
         before = a_film(video(), audio(1), duration=7200.0)
@@ -112,29 +112,29 @@ class WhatMustNotChange(unittest.TestCase):
         self.assertEqual(verify.compare(before, after), [])
 
     def test_the_chapters(self):
-        self.one_problem(old(), new(chapters=0), "capítulos")
+        self.one_problem(old(), new(chapters=0), "chapters")
 
     def test_the_title(self):
-        self.one_problem(old(), new(tags={"title": "Otra"}), "título")
+        self.one_problem(old(), new(tags={"title": "Otra"}), "title", "Ronin", "Otra")
 
     def test_every_sound_track(self):
         extra = audio(2, "aac", "spa")
 
-        self.one_problem(old(extra), new(), "audio", "2", "1")
+        self.one_problem(old(extra), new(), "Audio", "2", "1")
 
     def test_every_subtitle_and_attachment_and_cover(self):
-        self.one_problem(old(subtitle(2), subtitle(3)), new(subtitle(2)), "subtítulos")
+        self.one_problem(old(subtitle(2), subtitle(3)), new(subtitle(2)), "Subtitle")
         self.one_problem(old(attachment(2, "a.ttf"), attachment(3, "b.ttf")),
-                         new(attachment(2, "a.ttf")), "adjuntos")
-        self.one_problem(old(cover(2)), new(), "carátula")
+                         new(attachment(2, "a.ttf")), "Attachments")
+        self.one_problem(old(cover(2)), new(), "cover")
 
     def test_a_cover_that_is_not_the_one_it_had(self):
         had = cover(2, tags={"filename": "cover.jpg"})
 
         self.one_problem(old(had), new(cover(2, codec_name="png", tags={"filename": "cover.jpg"})),
-                         "carátula")
+                         "The cover changed")
         self.one_problem(old(had), new(cover(2, tags={"filename": "C:/work/c0.jpg"})),
-                         "carátula", "cover.jpg")
+                         "The cover changed", "cover.jpg")
         self.assertEqual(verify.compare(old(had), new(had)), [])
 
     def test_the_codec_of_what_is_copied(self):
@@ -142,10 +142,10 @@ class WhatMustNotChange(unittest.TestCase):
 
     def test_the_channels_of_a_sound_track(self):
         self.one_problem(old(audio(2, "aac", "jpn", channels=6)),
-                         new(audio(2, "aac", "jpn", channels=2)), "canales")
+                         new(audio(2, "aac", "jpn", channels=2)), "channels")
 
     def test_the_language_of_a_track(self):
-        self.one_problem(old(subtitle(2, "ass", "spa")), new(subtitle(2, "ass", "eng")), "idioma")
+        self.one_problem(old(subtitle(2, "ass", "spa")), new(subtitle(2, "ass", "eng")), "language")
 
     def test_the_title_of_a_track(self):
         before = old(subtitle(2, "ass", tags={"language": "spa", "title": "Forzados"}))

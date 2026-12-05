@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,15 +13,15 @@
 
 <header class="top">
   <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14"/><path d="M17 21l11 11-11 11M47 21L36 32l11 11"/></svg>H265 Compressor</div>
-  <nav class="tabs" aria-label="Secciones">
-    <button class="tab is-on" data-view="library">Biblioteca</button>
-    <button class="tab" data-view="activity">Actividad<span id="queue-count" class="count" hidden></span></button>
-    <button class="tab" data-view="history">Historial</button>
-    <button class="tab" data-view="settings">Ajustes</button>
+  <nav class="tabs" aria-label="Sections" data-i18n-attr="aria-label">
+    <button class="tab is-on" data-view="library" data-i18n>Library</button>
+    <button class="tab" data-view="activity"><span data-i18n>Activity</span><span id="queue-count" class="count" hidden></span></button>
+    <button class="tab" data-view="history" data-i18n>History</button>
+    <button class="tab" data-view="settings" data-i18n>Settings</button>
   </nav>
   <div class="top-right">
     <button id="now" class="now" hidden></button>
-    <button id="quit" class="btn ghost">Salir</button>
+    <button id="quit" class="btn ghost" data-i18n>Quit</button>
   </div>
 </header>
 
@@ -31,36 +31,36 @@
   <section id="view-library" class="view is-on">
     <div class="folders">
       <div id="folder-chips" class="chips"></div>
-      <button id="add-folder" class="btn">Añadir carpeta</button>
-      <label class="check"><input type="checkbox" id="recursive" checked><span>Incluir subcarpetas</span></label>
+      <button id="add-folder" class="btn" data-i18n>Add folder</button>
+      <label class="check"><input type="checkbox" id="recursive" checked><span data-i18n>Include subfolders</span></label>
       <span class="grow"></span>
-      <button id="scan" class="btn primary">Escanear</button>
+      <button id="scan" class="btn primary" data-i18n>Scan</button>
     </div>
 
     <div id="stats" class="stats"></div>
 
     <div class="toolbar">
-      <input id="search" class="input" type="search" placeholder="Buscar por nombre o carpeta" autocomplete="off" spellcheck="false">
-      <div id="filters" class="segments" role="group" aria-label="Filtrar por estado"></div>
-      <select id="sort" class="input" aria-label="Ordenar">
-        <option value="path">Por carpeta y nombre</option>
-        <option value="size">Los más grandes primero</option>
-        <option value="bitrate">Mayor bitrate primero</option>
-        <option value="saving">Mayor ahorro previsto</option>
+      <input id="search" class="input" type="search" placeholder="Search by name or folder" data-i18n-attr="placeholder" autocomplete="off" spellcheck="false">
+      <div id="filters" class="segments" role="group" aria-label="Filter by state" data-i18n-attr="aria-label"></div>
+      <select id="sort" class="input" aria-label="Sort" data-i18n-attr="aria-label">
+        <option value="path" data-i18n>By folder and name</option>
+        <option value="size" data-i18n>Largest first</option>
+        <option value="bitrate" data-i18n>Highest bitrate first</option>
+        <option value="saving" data-i18n>Largest expected saving</option>
       </select>
       <span class="grow"></span>
-      <button id="measure" class="btn" disabled title="Calcula cuánto se ahorraría sin tocar el archivo">Medir ahorro</button>
-      <button id="compress" class="btn primary" disabled>Comprimir</button>
+      <button id="measure" class="btn" disabled title="Works out how much would be saved without touching the file" data-i18n data-i18n-attr="title">Measure saving</button>
+      <button id="compress" class="btn primary" disabled data-i18n>Compress</button>
     </div>
 
     <div class="table">
       <div class="thead">
-        <label class="cell c-check"><input type="checkbox" id="check-all" aria-label="Seleccionar todos los que se pueden comprimir"></label>
-        <div class="cell c-name" id="selection">Archivo</div>
-        <div class="cell c-video">Vídeo</div>
-        <div class="cell c-size">Tamaño</div>
+        <label class="cell c-check"><input type="checkbox" id="check-all" aria-label="Select all that can be compressed" data-i18n-attr="aria-label"></label>
+        <div class="cell c-name" id="selection" data-i18n>File</div>
+        <div class="cell c-video" data-i18n>Video</div>
+        <div class="cell c-size" data-i18n>Size</div>
         <div class="cell c-rate">Bitrate</div>
-        <div class="cell c-state">Estado</div>
+        <div class="cell c-state" data-i18n>State</div>
       </div>
       <div id="rows" class="rows" tabindex="0"><div id="spacer" class="spacer"></div></div>
       <div id="empty" class="empty" hidden></div>
@@ -70,9 +70,9 @@
   <section id="view-activity" class="view">
     <div class="narrow">
       <div id="live" class="card"></div>
-      <h2 class="section">En cola <span id="queue-title" class="muted"></span></h2>
+      <h2 class="section"><span data-i18n>In queue</span> <span id="queue-title" class="muted"></span></h2>
       <div id="queue" class="list"></div>
-      <h2 class="section">Terminados en esta sesión</h2>
+      <h2 class="section" data-i18n>Finished in this session</h2>
       <div id="finished" class="list"></div>
     </div>
   </section>
@@ -92,20 +92,20 @@
 <div id="overlay" class="overlay" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <div class="dialog-head">
-      <h2 id="dialog-title">Elegir carpeta</h2>
-      <button id="dialog-close" class="btn ghost icon" aria-label="Cerrar">✕</button>
+      <h2 id="dialog-title" data-i18n>Choose a folder</h2>
+      <button id="dialog-close" class="btn ghost icon" aria-label="Close" data-i18n-attr="aria-label">✕</button>
     </div>
     <div class="dialog-path">
-      <button id="dialog-up" class="btn" title="Subir un nivel">↑</button>
-      <input id="dialog-input" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="Escribe o pega una ruta, o elige abajo">
-      <button id="dialog-go" class="btn">Ir</button>
+      <button id="dialog-up" class="btn" title="Up one level" data-i18n-attr="title">↑</button>
+      <input id="dialog-input" class="input mono" type="text" spellcheck="false" autocomplete="off" placeholder="Type or paste a path, or choose below" data-i18n-attr="placeholder">
+      <button id="dialog-go" class="btn" data-i18n>Go</button>
     </div>
     <div id="dialog-list" class="dialog-list"></div>
     <div class="dialog-foot">
       <span id="dialog-note" class="muted"></span>
       <span class="grow"></span>
-      <button id="dialog-cancel" class="btn">Cancelar</button>
-      <button id="dialog-choose" class="btn primary">Elegir esta carpeta</button>
+      <button id="dialog-cancel" class="btn" data-i18n>Cancel</button>
+      <button id="dialog-choose" class="btn primary" data-i18n>Choose this folder</button>
     </div>
   </div>
 </div>
@@ -117,18 +117,19 @@
         <h2 id="tries-title"></h2>
         <div id="tries-sub" class="muted"></div>
       </div>
-      <button id="tries-close" class="btn ghost icon" aria-label="Cerrar">✕</button>
+      <button id="tries-close" class="btn ghost icon" aria-label="Close" data-i18n-attr="aria-label">✕</button>
     </div>
     <div id="tries-body" class="tries-body"></div>
     <div class="dialog-foot">
-      <span class="muted tries-note">Margen: puntos de VMAF por encima (+) o por debajo (−) de la nota pedida, en las muestras. Al comprimir se comprueba la película entera.</span>
-      <button id="tries-done" class="btn">Cerrar</button>
+      <span class="muted tries-note" data-i18n>Margin: VMAF points above (+) or below (−) the score asked for, on the samples. Compressing checks the whole film.</span>
+      <button id="tries-done" class="btn" data-i18n>Close</button>
     </div>
   </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

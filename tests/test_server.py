@@ -1,10 +1,12 @@
 import http.client
 import json
+import re
 import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+from h265_compressor.i18n import set_language
 from h265_compressor.web import server as web
 from h265_compressor.web.server import Server
 from tests.test_app import Running
@@ -18,8 +20,8 @@ class Serving(Running):
         self.static = self.root / "static"
         self.static.mkdir()
         (self.static / "index.html").write_text(
-            '<meta name="token" content="{{token}}"><script src="/static/app.js"></script>',
-            encoding="utf-8")
+            '<html lang="{{lang}}"><meta name="token" content="{{token}}">'
+            '<script src="/static/app.js"></script></html>', encoding="utf-8")
         (self.static / "app.js").write_text("// the page", encoding="utf-8")
         (self.root / "secret.txt").write_text("not for the page", encoding="utf-8")
         self.server = Server(self.app, self.static, token=TOKEN)
@@ -65,13 +67,48 @@ class ThePage(Serving):
                      "/secret.txt"):
             self.assertEqual(self.ask(path)[0], 404, path)
 
+    def test_the_page_comes_in_the_language_of_the_settings(self):
+        self.addCleanup(set_language, "en")
+
+        self.assertIn('<html lang="en">', self.ask("/", token="")[2])
+        self.app.change_settings({"language": "es"})
+        self.assertIn('<html lang="es">', self.ask("/", token="")[2])
+
+    def test_a_refusal_is_said_in_the_language_of_the_settings(self):
+        self.addCleanup(set_language, "en")
+
+        self.assertEqual(self.ask("/api/nothing")[2], {"error": "Not found"})
+        self.app.change_settings({"language": "es"})
+        self.assertEqual(self.ask("/api/nothing")[2], {"error": "No existe"})
+
     def test_the_real_page_is_complete(self):
         page = (web.STATIC / "index.html").read_text(encoding="utf-8")
 
         self.assertIn("{{token}}", page)
-        for name in ("app.js", "app.css"):
+        self.assertIn('<html lang="{{lang}}">', page)
+        for name in ("i18n.js", "app.js", "app.css"):
             self.assertIn(f"/static/{name}", page)
             self.assertTrue((web.STATIC / name).is_file(), name)
+
+    def test_the_real_page_and_everything_it_asks_for_are_served(self):
+        real = Server(self.app, token=TOKEN)
+        real.start()
+        self.addCleanup(real.close)
+
+        def fetch(path):
+            with urllib.request.urlopen(real.address.rstrip("/") + path, timeout=10) as answer:
+                return answer.status, answer.read().decode("utf-8")
+
+        status, page = fetch("/")
+        wanted = re.findall(r'(?:src|href)="(/static/[^"]+)"', page)
+
+        self.assertEqual(status, 200)
+        self.assertIn('<html lang="en">', page)
+        self.assertNotIn("{{", page)
+        self.assertEqual(sorted(wanted), ["/static/app.css", "/static/app.js",
+                                          "/static/i18n.js", "/static/icon.svg"])
+        for path in wanted:
+            self.assertEqual(fetch(path)[0], 200, path)
 
 
 class WhoMayAsk(Serving):

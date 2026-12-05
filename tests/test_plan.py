@@ -18,7 +18,7 @@ class WhichVideosAreWorthATry(unittest.TestCase):
 
         self.assertFalse(verdict.go)
         self.assertEqual(verdict.reason, "no_video")
-        self.assertEqual(verdict.text, "No tiene vídeo")
+        self.assertEqual(verdict.text, "It has no video")
 
     def test_a_picture_without_size_or_a_film_without_length(self):
         self.assertEqual(judge(a_film(video(width=0)), Rules()).reason, "no_video")
@@ -155,7 +155,7 @@ class WhichVideosAreWorthATry(unittest.TestCase):
         verdict = judge(a_film(video(), audio(1), data(2), data(3)), Rules())
 
         self.assertTrue(verdict.go)
-        self.assertEqual(verdict.notes, ("No se conservan 2 pistas de datos",))
+        self.assertEqual(verdict.notes, ("2 data tracks are not kept",))
 
     def test_no_notes_for_a_film_that_travels_whole(self):
         self.assertEqual(judge(a_film(video(), audio(1)), Rules()).notes, ())

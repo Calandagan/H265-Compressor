@@ -26,16 +26,17 @@ const state = {
   doneCount: -1,
 };
 
+// The words come from i18n.js (t, plural, LANG, LOCALE), loaded before this file.
 const FILTERS = [
-  ['all', 'Todos', () => true],
-  ['ready', 'Por comprimir', (item) => item.state === 'ready'],
-  ['queue', 'En cola', (item) => item.state === 'queued' || item.state === 'working'],
-  ['done', 'Hechos', (item) => item.state === 'done'],
-  ['skip', 'Omitidos', (item) => item.state === 'skip'],
-  ['failed', 'Fallidos', (item) => item.state === 'failed'],
+  ['all', t('All'), () => true],
+  ['ready', t('To compress'), (item) => item.state === 'ready'],
+  ['queue', t('In queue'), (item) => item.state === 'queued' || item.state === 'working'],
+  ['done', t('Done'), (item) => item.state === 'done'],
+  ['skip', t('Skipped'), (item) => item.state === 'skip'],
+  ['failed', t('Failed'), (item) => item.state === 'failed'],
 ];
 const CODECS = { h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4', vc1: 'VC-1', vvc: 'VVC', wmv3: 'WMV' };
-const STAGES = [['measure', 'Medir'], ['encode', 'Codificar'], ['check', 'Comprobar']];
+const STAGES = [['measure', t('Measure')], ['encode', t('Encode')], ['check', t('Check')]];
 
 /* Small tools */
 
@@ -60,8 +61,8 @@ function fill(node, ...children) {
   node.replaceChildren(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
 }
 
-const number = (value, digits = 0) => value.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const percent = (part) => `${number(Math.round(part * 100))} %`;
+const number = (value, digits = 0) => value.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const percent = (part) => t('{value}%', { value: number(Math.round(part * 100)) });
 
 function bytes(count) {
   if (!count) return '—';
@@ -240,9 +241,9 @@ function render() {
 function renderBanner() {
   const banner = $('banner');
   let text = '';
-  if (state.offline > 2) text = 'Se perdió la conexión con el programa. Vuelve a abrir H265Compressor.';
+  if (state.offline > 2) text = t('The connection with the program was lost. Open H265Compressor again.');
   else if (state.status && !state.status.usable) {
-    text = 'No se encontró un ffmpeg con libx265 y libvmaf. Pon ffmpeg.exe y ffprobe.exe en una carpeta «ffmpeg» junto al programa, o instálalo en el PATH, y vuelve a abrirlo.';
+    text = t('No ffmpeg with libx265 and libvmaf was found. Put ffmpeg.exe and ffprobe.exe in an “ffmpeg” folder next to the program, or install it on the PATH, and open the program again.');
   } else if (state.status && state.status.note) text = state.status.note;
   banner.hidden = !text;
   banner.textContent = text;
@@ -263,15 +264,15 @@ function renderTop() {
   count.textContent = waiting;
   const item = liveItem();
   if (status.running && status.live && item) {
-    const stage = (STAGES.find(([key]) => key === status.live.stage) || ['', 'Trabajando'])[1];
+    const stage = (STAGES.find(([key]) => key === status.live.stage) || ['', t('Working')])[1];
     const part = percent(status.live.done);
     fill(pill, el('span', { class: `dot busy${status.paused ? '' : ' pulse'}` }),
-      `${status.paused ? 'En pausa' : stage} ${part} · ${item.name}`);
+      `${status.paused ? t('Paused') : stage} ${part} · ${item.name}`);
     pill.hidden = false;
     document.title = `${part} · H265 Compressor`;
   } else if (status.scanning) {
     const left = [...state.items.values()].filter((one) => one.state === 'new').length;
-    fill(pill, el('span', { class: 'dot busy pulse' }), left ? `Leyendo la biblioteca · quedan ${number(left)}` : 'Buscando vídeos…');
+    fill(pill, el('span', { class: 'dot busy pulse' }), left ? t('Reading the library · {count} left', { count: number(left) }) : t('Looking for videos…'));
     pill.hidden = false;
     document.title = 'H265 Compressor';
   } else {
@@ -320,26 +321,26 @@ function renderLibrary() {
   const picked = [...state.picked].map((id) => state.items.get(id));
   const usable = state.status.usable;
   $('selection').textContent = picked.length
-    ? `${number(picked.length)} seleccionado${picked.length === 1 ? '' : 's'} · ${bytes(picked.reduce((sum, item) => sum + item.size, 0))}`
-    : 'Archivo';
+    ? plural(picked.length, '{count} file selected · {size}', '{count} files selected · {size}', { size: bytes(picked.reduce((sum, item) => sum + item.size, 0)) })
+    : t('File');
   $('selection').classList.toggle('is-on', picked.length > 0);
   $('measure').disabled = !picked.length || !usable;
   $('compress').disabled = !picked.length || !usable;
-  $('compress').textContent = picked.length ? `Comprimir (${number(picked.length)})` : 'Comprimir';
+  $('compress').textContent = picked.length ? t('Compress ({count})', { count: number(picked.length) }) : t('Compress');
   const every = $('check-all');
   every.disabled = !ready.length;
   every.checked = ready.length > 0 && ready.every((item) => state.picked.has(item.id));
   every.indeterminate = !every.checked && ready.some((item) => state.picked.has(item.id));
   $('scan').disabled = state.status.scanning || state.status.running || !state.folders.length;
-  $('scan').textContent = state.status.scanning ? 'Escaneando…' : 'Escanear';
+  $('scan').textContent = state.status.scanning ? t('Scanning…') : t('Scan');
 
   const empty = $('empty');
   empty.hidden = shown.length > 0;
   if (!shown.length) {
-    if (!state.folders.length) fill(empty, el('strong', { text: 'Elige dónde están tus vídeos' }), 'Añade una o varias carpetas y pulsa Escanear. No se toca ningún archivo hasta que lo pidas.');
-    else if (!all.length && state.status.scanning) fill(empty, el('strong', { text: 'Buscando vídeos…' }));
-    else if (!all.length) fill(empty, el('strong', { text: 'Aún no hay nada en la lista' }), 'Pulsa Escanear para buscar vídeos en las carpetas elegidas.');
-    else fill(empty, el('strong', { text: 'Nada coincide' }), 'Prueba con otro filtro u otra búsqueda.');
+    if (!state.folders.length) fill(empty, el('strong', { text: t('Choose where your videos are') }), t('Add one or more folders and press Scan. No file is touched until you ask.'));
+    else if (!all.length && state.status.scanning) fill(empty, el('strong', { text: t('Looking for videos…') }));
+    else if (!all.length) fill(empty, el('strong', { text: t('Nothing in the list yet') }), t('Press Scan to look for videos in the chosen folders.'));
+    else fill(empty, el('strong', { text: t('Nothing matches') }), t('Try another filter or another search.'));
   }
 }
 
@@ -349,12 +350,12 @@ function renderStats(all) {
   const measured = open.filter((item) => item.saving !== null);
   const done = all.filter((item) => item.state === 'done');
   const tiles = [
-    ['Vídeos', number(all.length), bytes(sum(all, (item) => item.size))],
-    ['Se pueden comprimir', number(open.length), open.length ? bytes(sum(open, (item) => item.size)) : 'Nada pendiente'],
-    ['Ahorro previsto', measured.length ? bytes(sum(measured, (item) => item.size * item.saving)) : '—',
-      measured.length ? `en ${number(measured.length)} medido${measured.length === 1 ? '' : 's'}` : 'Usa «Medir ahorro» para saberlo'],
-    ['Ahorrado', done.length ? bytes(sum(done, (item) => item.size - item.after)) : '—',
-      done.length ? `en ${number(done.length)} archivo${done.length === 1 ? '' : 's'} de esta lista` : 'Todavía nada en esta lista'],
+    [t('Videos'), number(all.length), bytes(sum(all, (item) => item.size))],
+    [t('Can be compressed'), number(open.length), open.length ? bytes(sum(open, (item) => item.size)) : t('Nothing pending')],
+    [t('Expected saving'), measured.length ? bytes(sum(measured, (item) => item.size * item.saving)) : '—',
+      measured.length ? plural(measured.length, 'in {count} measured file', 'in {count} measured files') : t('Use “Measure saving” to find out')],
+    [t('Saved'), done.length ? bytes(sum(done, (item) => item.size - item.after)) : '—',
+      done.length ? plural(done.length, 'in {count} file of this list', 'in {count} files of this list') : t('Nothing in this list yet')],
   ];
   fill($('stats'), tiles.map(([label, value, note]) => el('div', { class: 'stat' },
     el('div', { class: 'stat-label', text: label }),
@@ -370,24 +371,24 @@ function renderChips() {
   fill($('folder-chips'), state.folders.length
     ? state.folders.map((folder) => el('span', { class: 'chip', title: folder },
       el('span', { text: folder }),
-      el('button', { 'aria-label': `Quitar ${folder}`, text: '✕', onclick: () => { state.folders = state.folders.filter((one) => one !== folder); draw(); } })))
-    : el('span', { class: 'chips-empty', text: 'Ninguna carpeta elegida' }));
+      el('button', { 'aria-label': t('Remove {folder}', { folder }), text: '✕', onclick: () => { state.folders = state.folders.filter((one) => one !== folder); draw(); } })))
+    : el('span', { class: 'chips-empty', text: t('No folder chosen') }));
 }
 
 function describe(item) {
   const live = state.status.live;
   switch (item.state) {
-    case 'new': return ['off', 'Leyendo…', true];
+    case 'new': return ['off', t('Reading…'), true];
     case 'ready': {
       const note = item.note ? ` · ${item.note}` : '';
-      return item.saving === null ? ['', `Sin medir${note}`, true]
-        : ['', `Ahorro previsto ${percent(item.saving)} · ${quality(item)}${note}`, false];
+      return item.saving === null ? ['', `${t('Not measured')}${note}`, true]
+        : ['', `${t('Expected saving {percent}', { percent: percent(item.saving) })} · ${quality(item)}${note}`, false];
     }
-    case 'queued': return ['wait', 'En cola', false];
-    case 'working': return [`busy${state.status.paused ? '' : ' pulse'}`, live && live.id === item.id ? live.text : 'Empezando…', false];
+    case 'queued': return ['wait', t('In queue'), false];
+    case 'working': return [`busy${state.status.paused ? '' : ' pulse'}`, live && live.id === item.id ? live.text : t('Starting…'), false];
     case 'done': return ['ok', `−${percent(item.saving)}${item.vmaf ? ` · VMAF ${number(item.vmaf, 1)}` : ''}${item.quality !== null ? ` · ${quality(item)}` : ''}`, false];
-    case 'failed': return ['bad', item.text || 'Falló', false];
-    default: return ['off', item.text || 'Omitido', true];
+    case 'failed': return ['bad', item.text || t('It failed'), false];
+    default: return ['off', item.text || t('Left as it is'), true];
   }
 }
 
@@ -405,7 +406,7 @@ function buildRow(item, picked) {
   if (item.light) tags.push(el('span', { class: 'tag', text: item.light }));
   else if (item.depth >= 10) tags.push(el('span', { class: 'tag', text: `${item.depth} bit` }));
   const measured = item.tries && item.tries.length && (item.state === 'ready' || item.state === 'skip');
-  const box = el('input', { type: 'checkbox', checked: picked, disabled: item.state !== 'ready', 'aria-label': `Seleccionar ${item.name}` });
+  const box = el('input', { type: 'checkbox', checked: picked, disabled: item.state !== 'ready', 'aria-label': t('Select {name}', { name: item.name }) });
   const row = el('div', { class: `row${picked ? ' is-picked' : ''}${item.state === 'skip' ? ' is-dim' : ''}` },
     el('label', { class: 'cell c-check' }, box),
     el('div', { class: 'cell c-name' },
@@ -417,8 +418,8 @@ function buildRow(item, picked) {
     el('div', { class: 'cell c-state' },
       el('span', { class: `dot ${dot}` }), bar,
       el('span', { class: `state-text${quiet ? ' is-quiet' : ''}`, text, title: text }),
-      measured ? el('button', { class: 'btn small tries-open', text: 'Pruebas', title: 'Ver todo lo que se probó al medir', onclick: (event) => { event.stopPropagation(); openTries(item.id); } }) : null,
-      el('button', { class: 'btn small ghost reveal', text: 'Mostrar', title: 'Mostrar en el Explorador', onclick: (event) => { event.stopPropagation(); ask('/api/reveal', { id: item.id }); } })));
+      measured ? el('button', { class: 'btn small tries-open', text: t('Trials'), title: t('See everything that was tried while measuring'), onclick: (event) => { event.stopPropagation(); openTries(item.id); } }) : null,
+      el('button', { class: 'btn small ghost reveal', text: t('Show'), title: t('Show in File Explorer'), onclick: (event) => { event.stopPropagation(); ask('/api/reveal', { id: item.id }); } })));
   row.addEventListener('click', (event) => {
     if (item.state !== 'ready' || event.target.closest('button')) return;
     if (event.target !== box) event.preventDefault();
@@ -473,12 +474,12 @@ async function enqueue(action) {
   const ids = state.shown.filter((id) => state.picked.has(id));
   if (!ids.length) return;
   if (action === 'compress' && state.settings.keep === 'delete'
-    && !window.confirm(`Los originales de ${ids.length} archivo(s) se borrarán definitivamente al terminar cada uno, sin pasar por la papelera. ¿Continuar?`)) return;
+    && !window.confirm(plural(ids.length, 'The original of {count} file will be deleted for good once it is done, without going through the Recycle Bin. Continue?', 'The originals of {count} files will be deleted for good as each one is done, without going through the Recycle Bin. Continue?'))) return;
   if (await ask('/api/enqueue', { ids, action })) {
     state.picked.clear();
     toast(action === 'measure'
-      ? `Midiendo ${ids.length} archivo${ids.length === 1 ? '' : 's'}: no se toca ninguno`
-      : `${ids.length} archivo${ids.length === 1 ? '' : 's'} en cola`);
+      ? plural(ids.length, 'Measuring {count} file: nothing is changed', 'Measuring {count} files: nothing is changed')
+      : plural(ids.length, '{count} file queued', '{count} files queued'));
     draw();
   }
 }
@@ -502,22 +503,22 @@ function renderActivity() {
       el('div', { class: 'bar-notes' }, el('span', { id: 'live-text' }), el('span', { id: 'live-left' })),
       el('div', { class: 'card-actions' },
         status.paused
-          ? el('button', { class: 'btn primary', text: 'Reanudar', onclick: () => control('resume') })
-          : el('button', { class: 'btn', text: 'Pausar', onclick: () => control('pause') }),
-        el('button', { class: 'btn', text: status.stopping ? 'Se detendrá al terminar este' : 'Detener al terminar este', disabled: status.stopping, onclick: () => control('stop_after') }),
-        el('button', { class: 'btn', text: 'Detener ahora', title: 'Descarta lo que lleva de este archivo; el original queda intacto', onclick: () => control('stop') })),
-      el('div', { class: 'card-foot', text: 'Puedes cerrar esta ventana: el trabajo sigue. Vuelve a abrir el programa para verlo o detenerlo.' })));
+          ? el('button', { class: 'btn primary', text: t('Resume'), onclick: () => control('resume') })
+          : el('button', { class: 'btn', text: t('Pause'), onclick: () => control('pause') }),
+        el('button', { class: 'btn', text: status.stopping ? t('Will stop after this one') : t('Stop after this one'), disabled: status.stopping, onclick: () => control('stop_after') }),
+        el('button', { class: 'btn', text: t('Stop now'), title: t('Throws away the progress on this file; the original stays intact'), onclick: () => control('stop') })),
+      el('div', { class: 'card-foot', text: t('You can close this window: the work goes on. Open the program again to see it or stop it.') })));
     const spent = Date.now() / 1000 - live.since;
-    const left = live.done > 0.03 && !status.paused ? `quedan unos ${clock(spent * (1 - live.done) / live.done)} de esta etapa` : '';
+    const left = live.done > 0.03 && !status.paused ? t('about {time} left in this stage', { time: clock(spent * (1 - live.done) / live.done) }) : '';
     $('live-bar').style.width = `${(live.done * 100).toFixed(1)}%`;
-    $('live-text').textContent = status.paused ? 'En pausa' : live.text;
+    $('live-text').textContent = status.paused ? t('Paused') : live.text;
     $('live-left').textContent = [percent(live.done), left].filter(Boolean).join(' · ');
   } else if (status.running) {
-    once('live', 'starting', () => fill(card, el('div', { class: 'idle' }, el('strong', { text: 'Empezando…' }))));
+    once('live', 'starting', () => fill(card, el('div', { class: 'idle' }, el('strong', { text: t('Starting…') }))));
   } else {
     once('live', 'idle', () => fill(card, el('div', { class: 'idle' },
-      el('strong', { text: 'Nada en marcha' }),
-      'Elige archivos en Biblioteca y pulsa Comprimir o Medir ahorro.')));
+      el('strong', { text: t('Nothing running') }),
+      t('Choose files in Library and press Compress or Measure saving.'))));
   }
 
   const waiting = (status.waiting || []).map((id) => state.items.get(id)).filter(Boolean);
@@ -528,13 +529,13 @@ function renderActivity() {
       el('div', { class: 'item-main' },
         el('div', { class: 'item-name', text: one.name, title: one.path }),
         el('div', { class: 'item-sub', text: `${shortFolder(one.folder)} · ${bytes(one.size)}` })),
-      el('button', { class: 'btn small', text: 'Quitar', onclick: () => ask('/api/dequeue', { ids: [one.id] }) })));
-    if (waiting.length > 150) rows.push(el('div', { class: 'item' }, el('div', { class: 'item-sub', text: `…y ${number(waiting.length - 150)} más` })));
+      el('button', { class: 'btn small', text: t('Remove'), onclick: () => ask('/api/dequeue', { ids: [one.id] }) })));
+    if (waiting.length > 150) rows.push(el('div', { class: 'item' }, el('div', { class: 'item-sub', text: t('…and {count} more', { count: number(waiting.length - 150) }) })));
     if (waiting.length > 1) {
-      rows.unshift(el('div', { class: 'item' }, el('div', { class: 'item-main item-sub', text: 'Se procesan en este orden.' }),
-        el('button', { class: 'btn small', text: 'Vaciar la cola', onclick: () => ask('/api/dequeue', { ids: waiting.map((one) => one.id) }) })));
+      rows.unshift(el('div', { class: 'item' }, el('div', { class: 'item-main item-sub', text: t('They are worked on in this order.') }),
+        el('button', { class: 'btn small', text: t('Empty the queue'), onclick: () => ask('/api/dequeue', { ids: waiting.map((one) => one.id) }) })));
     }
-    list($('queue'), rows, 'No hay nada esperando.');
+    list($('queue'), rows, t('Nothing is waiting.'));
   });
 
   const finished = state.finished.map((id) => state.items.get(id)).filter(Boolean);
@@ -546,7 +547,7 @@ function renderActivity() {
         el('div', { class: 'item-name', text: one.name, title: one.path }),
         el('div', { class: 'item-sub', text, title: text })),
       one.state === 'done' ? el('div', { class: 'item-side', text: `${bytes(one.size)} → ${bytes(one.after)}` }) : null);
-  }), 'Lo que termine aparecerá aquí.'));
+  }), t('What finishes will show up here.')));
 }
 
 // A list of the page, or a line saying there is nothing in it.
@@ -559,7 +560,7 @@ function list(box, rows, nothing) {
 }
 
 async function control(what) {
-  if (what === 'stop' && !window.confirm('Se descarta lo que lleva de este archivo y se vacía la cola. Los originales quedan intactos. ¿Detener?')) return;
+  if (what === 'stop' && !window.confirm(t('The progress on this file is thrown away and the queue is emptied. The originals stay intact. Stop?'))) return;
   await ask('/api/control', { do: what });
 }
 
@@ -579,9 +580,9 @@ function renderHistory() {
   const before = kept.reduce((sum, entry) => sum + entry.before, 0);
   const after = kept.reduce((sum, entry) => sum + entry.after, 0);
   const tiles = [
-    ['Archivos comprimidos', number(kept.length), kept.length ? `de ${bytes(before)} a ${bytes(after)}` : 'Aún ninguno'],
-    ['Espacio ahorrado', kept.length ? bytes(before - after) : '—', kept.length ? 'en total' : ''],
-    ['Reducción media', kept.length && before ? percent(1 - after / before) : '—', kept.length ? 'del tamaño original' : ''],
+    [t('Files compressed'), number(kept.length), kept.length ? t('from {before} to {after}', { before: bytes(before), after: bytes(after) }) : t('None yet')],
+    [t('Space saved'), kept.length ? bytes(before - after) : '—', kept.length ? t('in total') : ''],
+    [t('Average reduction'), kept.length && before ? percent(1 - after / before) : '—', kept.length ? t('of the original size') : ''],
   ];
   fill($('history-stats'), tiles.map(([label, value, note]) => el('div', { class: 'stat' },
     el('div', { class: 'stat-label', text: label }),
@@ -593,16 +594,17 @@ function renderHistory() {
   if (none && none.classList.contains('nothing')) none.remove();
   list.hidden = !state.history.length;
   if (!state.history.length) {
-    list.after(el('div', { class: 'nothing', text: 'Cada archivo comprimido queda apuntado aquí, con lo que se ahorró y cómo deshacerlo.' }));
+    list.after(el('div', { class: 'nothing', text: t('Every compressed file is noted here, with what was saved and how to undo it.') }));
     return;
   }
   const newest = [...state.history].sort((a, b) => b.id - a.id);
   fill(list, newest.map((entry) => {
     const name = entry.final.slice(entry.final.lastIndexOf('\\') + 1);
-    const when = new Date(entry.time * 1000).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
+    const when = new Date(entry.time * 1000).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
     const facts = [when, `${entry.encoder} · ${entry.encoder.startsWith('nvenc') ? 'CQ' : 'CRF'} ${number(entry.quality, entry.quality % 1 ? 1 : 0)}`];
-    if (entry.vmaf) facts.push(`VMAF ${number(entry.vmaf, 1)}${entry.low ? ` (peor 1 %: ${number(entry.low, 1)})` : ''}`);
-    if (entry.seconds) facts.push(`tardó ${clock(entry.seconds)}`);
+    if (entry.vmaf) facts.push(`VMAF ${number(entry.vmaf, 1)}${entry.low ? ` ${t('(worst 1%: {score})', { score: number(entry.low, 1) })}` : ''}`);
+    if (entry.seconds) facts.push(t('took {time}', { time: clock(entry.seconds) }));
+    // Written when the film was done, in the language of that day.
     if (entry.note) facts.push(entry.note);
     return el('div', { class: `item${entry.undone ? ' is-undone' : ''}` },
       el('span', { class: `dot ${entry.undone ? 'off' : 'ok'}` }),
@@ -612,20 +614,20 @@ function renderHistory() {
       el('div', { class: 'item-side' },
         el('div', { text: `${bytes(entry.before)} → ${bytes(entry.after)}` }),
         el('div', { class: 'muted', text: `−${percent(1 - entry.after / entry.before)}` })),
-      entry.undone ? el('span', { class: 'tag', text: 'Deshecho' })
+      entry.undone ? el('span', { class: 'tag', text: t('Undone') })
         : el('button', {
-          class: 'btn small', text: 'Deshacer', disabled: !entry.can_undo,
-          title: entry.can_undo ? 'Vuelve a poner el original y quita el archivo comprimido' : 'El original ya no está donde se dejó (papelera o borrado)',
+          class: 'btn small', text: t('Undo'), disabled: !entry.can_undo,
+          title: entry.can_undo ? t('Puts the original back and removes the compressed file') : t('The original is no longer where it was left (Recycle Bin or deleted)'),
           onclick: () => undo(entry),
         }));
   }));
 }
 
 async function undo(entry) {
-  if (!window.confirm('Se vuelve a poner el original en su sitio y el archivo comprimido va a la papelera. ¿Deshacer?')) return;
+  if (!window.confirm(t('The original is put back in its place and the compressed file goes to the Recycle Bin. Undo?'))) return;
   const done = await ask('/api/undo', { number: entry.id });
   if (done) {
-    toast(done.note || 'Original restaurado');
+    toast(done.note || t('Original restored'));
     loadHistory();
   }
 }
@@ -659,51 +661,61 @@ function renderSettings() {
   const tools = state.status ? state.status.tools : null;
   if (!settings) return;
   const yes = (works, text) => [el('span', { class: `dot ${works ? 'ok' : 'off'}` }), text];
-  const folder = el('input', { class: 'input long mono', type: 'text', value: settings.backup_folder, placeholder: 'Carpeta para los originales', spellcheck: false,
+  const folder = el('input', { class: 'input long mono', type: 'text', value: settings.backup_folder, placeholder: t('Folder for the originals'), spellcheck: false,
     onchange: (event) => save({ backup_folder: event.target.value }) });
   fill($('settings'),
-    field('Cómo comprimir', 'El procesador consigue archivos mucho más pequeños a la misma calidad; la gráfica es varias veces más rápida.',
+    field(t('How to compress'), t('The processor makes much smaller files at the same quality; the graphics card is several times faster.'),
       el('div', { class: 'options cols-2' },
-        option('mode', 'cpu', 'Máximo ahorro · procesador', 'x265 de 10 bits. En las pruebas, la mitad de tamaño que la gráfica a igual calidad. Lento: 15–30 fps en 1080p.'),
-        option('mode', 'gpu', 'Rápido · tarjeta gráfica', tools && !tools.nvenc ? 'No disponible: este equipo o este ffmpeg no tienen NVENC.' : 'NVENC HEVC de 10 bits. Unas 5 veces más rápido, archivos más grandes a igual calidad.', tools && !tools.nvenc)),
+        option('mode', 'cpu', t('Maximum saving · processor'), t('10-bit x265. In tests, half the size of the graphics card at the same quality. Slow: 15–30 fps at 1080p.')),
+        option('mode', 'gpu', t('Fast · graphics card'), tools && !tools.nvenc ? t('Not available: this computer or this ffmpeg has no NVENC.') : t('10-bit NVENC HEVC. About 5 times faster, bigger files at the same quality.'), tools && !tools.nvenc)),
       el('div', { class: 'inline' },
-        el('label', { class: 'pair' }, 'Esfuerzo del procesador',
-          choice('cpu_preset', [['fast', 'fast · más rápido, menos ahorro'], ['medium', 'medium'], ['slow', 'slow · recomendado'], ['slower', 'slower · algo más de ahorro, mucho más lento']])),
-        el('label', { class: 'pair' }, 'Esfuerzo de la gráfica',
-          choice('gpu_preset', [['p5', 'p5'], ['p6', 'p6'], ['p7', 'p7 · recomendado']])))),
-    field('Cuánta calidad conservar', 'Antes de codificar se prueban trozos de cada película y se busca el ajuste más pequeño que aún cumple esta nota (VMAF). Después se comprueba la película entera; si no llega, se repite o se descarta.',
+        el('label', { class: 'pair' }, t('Processor effort'),
+          choice('cpu_preset', [['fast', t('fast · faster, less saving')], ['medium', 'medium'], ['slow', t('slow · recommended')], ['slower', t('slower · a little more saving, much slower')]])),
+        el('label', { class: 'pair' }, t('Graphics card effort'),
+          choice('gpu_preset', [['p5', 'p5'], ['p6', 'p6'], ['p7', t('p7 · recommended')]])))),
+    field(t('How much quality to keep'), t('Before encoding, pieces of each film are tried to find the smallest setting that still meets this score (VMAF). Then the whole film is checked; if it falls short, it is tried again or discarded.'),
       el('div', { class: 'options cols-3' },
-        option('level', 'max', 'Máxima', 'VMAF 96. Para verla en pantalla grande y de cerca. Ahorra menos.'),
-        option('level', 'transparent', 'Transparente', 'VMAF 95. No se distingue del original en uso normal. Recomendado.'),
-        option('level', 'saving', 'Ahorro', 'VMAF 93. Diferencias solo comparando fotograma a fotograma.'))),
-    field('Ahorro mínimo', 'Si medir una película dice que se ahorraría menos que esto, se deja como está: no merece volver a codificarla.',
+        option('level', 'max', t('Maximum'), t('VMAF 96. For watching on a big screen up close. Saves less.')),
+        option('level', 'transparent', t('Transparent'), t('VMAF 95. Cannot be told from the original in normal viewing. Recommended.')),
+        option('level', 'saving', t('Saving'), t('VMAF 93. Differences only when comparing frame by frame.')))),
+    field(t('Minimum saving'), t('If measuring a film says it would save less than this, it is left as it is: encoding it again is not worth it.'),
       el('div', { class: 'inline' },
         el('input', { class: 'input short', type: 'number', min: 0, max: 90, step: 5, value: settings.min_saving,
           onchange: (event) => save({ min_saving: Number(event.target.value) }) }),
-        el('label', { text: '% del tamaño del archivo' }))),
-    field('Qué hacer con el original', 'El archivo nuevo solo ocupa el sitio del original después de comprobar pistas, capítulos, fotogramas y calidad.',
+        el('label', { text: t('% of the file size') }))),
+    field(t('What to do with the original'), t('The new file only takes the place of the original after its tracks, chapters, frames and quality are checked.'),
       el('div', { class: 'options' },
-        option('keep', 'trash', 'Enviarlo a la papelera', 'Se recupera desde la papelera de Windows mientras no la vacíes.'),
-        option('keep', 'keep', 'Dejarlo al lado', 'Queda como «nombre.original.mkv» junto al nuevo. No ahorras espacio hasta borrarlo, pero se deshace con un clic.'),
-        option('keep', 'folder', 'Moverlo a una carpeta', settings.backup_folder ? `A ${settings.backup_folder}. Se deshace con un clic desde Historial.` : 'Elige primero la carpeta aquí abajo.', !settings.backup_folder),
-        option('keep', 'delete', 'Borrarlo definitivamente', 'Sin papelera y sin vuelta atrás. Solo si ya confías en los resultados.')),
+        option('keep', 'trash', t('Send it to the Recycle Bin'), t('It can be recovered from the Windows Recycle Bin until you empty it.')),
+        option('keep', 'keep', t('Leave it alongside'), t('It stays as “name.original.mkv” next to the new one. No space is saved until you delete it, but it can be undone with one click.')),
+        option('keep', 'folder', t('Move it to a folder'), settings.backup_folder ? t('To {folder}. It can be undone with one click from History.', { folder: settings.backup_folder }) : t('Choose the folder below first.'), !settings.backup_folder),
+        option('keep', 'delete', t('Delete it for good'), t('No Recycle Bin and no way back. Only once you trust the results.'))),
       el('div', { class: 'inline' }, folder,
-        el('button', { class: 'btn', text: 'Elegir…', onclick: () => openDialog(settings.backup_folder, (path) => save({ backup_folder: path })) }))),
-    field('Qué archivos dejar como están', 'Nunca se tocan: lo que ya comprimió este programa, lo que ya pasó por x265 o NVENC, Dolby Vision, HDR10+, vídeo entrelazado y AV1.',
-      toggle('skip_source_hevc','Omitir los que ya son HEVC', 'Recomendado. Si lo quitas, se miden los HEVC que vienen así de origen y solo se comprimen los que bajen lo suficiente.'),
-      toggle('skip_hdr', 'Omitir HDR10 y HLG', 'Recomendado: los metadatos HDR10 se conservan y se comprueban, pero la nota de calidad (VMAF) no está pensada para HDR.'),
-      toggle('low_priority', 'Trabajar con prioridad baja', 'El equipo sigue respondiendo y Jellyfin no se resiente mientras se codifica.')),
-    field('Herramientas', 'ffmpeg y ffprobe se buscan en una carpeta «ffmpeg» junto al programa y después en el PATH de Windows.',
+        el('button', { class: 'btn', text: t('Choose…'), onclick: () => openDialog(settings.backup_folder, (path) => save({ backup_folder: path })) }))),
+    field(t('Which files to leave as they are'), t('Never touched: what this program already compressed, what already went through x265 or NVENC, Dolby Vision, HDR10+, interlaced video and AV1.'),
+      toggle('skip_source_hevc', t('Skip those that are already HEVC'), t('Recommended. If you turn it off, HEVC files that came that way from the source are measured, and only those that shrink enough are compressed.')),
+      toggle('skip_hdr', t('Skip HDR10 and HLG'), t('Recommended: HDR10 metadata is kept and checked, but the quality score (VMAF) is not designed for HDR.')),
+      toggle('low_priority', t('Work at low priority'), t('The computer stays responsive and Jellyfin does not suffer while encoding.'))),
+    field(t('Language'), t('The language of the program. The page reloads to show it.'),
+      el('div', { class: 'inline' },
+        // Each language is named in its own words, whichever is chosen.
+        choice('language', [['en', 'English'], ['es', 'Español']]))),
+    field(t('Tools'), t('ffmpeg and ffprobe are looked for in an “ffmpeg” folder next to the program, then on the Windows PATH.'),
       el('dl', { class: 'facts' },
-        el('dt', { text: 'ffmpeg' }), el('dd', null, tools && tools.ffmpeg ? el('span', { class: 'mono', text: `${tools.version} · ${tools.ffmpeg}` }) : 'No encontrado'),
-        el('dt', { text: 'x265' }), el('dd', null, yes(tools && tools.x265, tools && tools.x265 ? 'Disponible' : 'Falta libx265')),
-        el('dt', { text: 'NVENC' }), el('dd', null, yes(tools && tools.nvenc, tools && tools.nvenc ? 'Disponible' : 'No disponible')),
-        el('dt', { text: 'VMAF' }), el('dd', null, yes(tools && tools.vmaf, tools && tools.vmaf ? 'Disponible' : 'Falta libvmaf')))));
+        el('dt', { text: 'ffmpeg' }), el('dd', null, tools && tools.ffmpeg ? el('span', { class: 'mono', text: `${tools.version} · ${tools.ffmpeg}` }) : t('Not found')),
+        el('dt', { text: 'x265' }), el('dd', null, yes(tools && tools.x265, tools && tools.x265 ? t('Available') : t('libx265 is missing'))),
+        el('dt', { text: 'NVENC' }), el('dd', null, yes(tools && tools.nvenc, tools && tools.nvenc ? t('Available') : t('Not available'))),
+        el('dt', { text: 'VMAF' }), el('dd', null, yes(tools && tools.vmaf, tools && tools.vmaf ? t('Available') : t('libvmaf is missing'))))));
 }
 
 async function save(changes) {
   const told = await ask('/api/settings', changes);
   if (told) state.settings = told;
+  // Every word of the page changes at once: it is loaded again in the new language.
+  if (told && told.language && told.language !== LANG) {
+    sessionStorage.setItem('view', state.view);  // come back to the same tab
+    window.location.reload();
+    return;
+  }
   renderSettings();
   draw();
 }
@@ -742,39 +754,39 @@ async function browse(path) {
   $('dialog-choose').disabled = !told.path;
   fill($('dialog-list'), told.folders.length
     ? told.folders.map((folder) => el('button', { class: 'dialog-row', text: folder.name, onclick: () => browse(folder.path) }))
-    : el('div', { class: 'nothing', text: 'No hay carpetas dentro de esta.' }));
+    : el('div', { class: 'nothing', text: t('There are no folders inside this one.') }));
   $('dialog-list').scrollTop = 0;
 }
 
 /* What measuring tried */
 
-const LEVELS = { max: 'Máxima', transparent: 'Transparente', saving: 'Ahorro' };
+const LEVELS = { max: t('Maximum'), transparent: t('Transparent'), saving: t('Saving') };
 
 function openTries(id) {
   const item = state.items.get(id);
   if (!item || !item.tries || !item.tries.length) return;
   const [, preset] = (item.by || '').split('/');
-  const who = byCard(item) ? `Tarjeta gráfica · NVENC ${preset || ''}` : `CPU · x265 ${preset || ''}`;
+  const who = byCard(item) ? `${t('Graphics card')} · NVENC ${preset || ''}` : `CPU · x265 ${preset || ''}`;
   $('tries-title').textContent = item.name;
   $('tries-title').title = item.path;
-  $('tries-sub').textContent = `${who.trim()} · nivel ${LEVELS[state.settings.level] || state.settings.level} · original de ${bytes(item.size)}`;
+  $('tries-sub').textContent = t('{who} · level {level} · original of {size}', { who: who.trim(), level: LEVELS[state.settings.level] || state.settings.level, size: bytes(item.size) });
   const rows = item.tries.map((one) => {
     const passes = one.margin >= 0;
     const chosen = one.quality === item.quality;
     const margin = `${passes ? '+' : '−'}${number(Math.abs(one.margin), Math.abs(one.margin) < 0.1 ? 2 : 1)}`;
     return el('tr', { class: `${chosen ? 'is-chosen' : ''}${passes ? '' : ' is-short'}` },
-      el('td', null, dial(item, one.quality), chosen ? el('span', { class: 'tag', text: 'Elegido' }) : null),
-      el('td', null, el('span', { class: 'tries-mark' }, el('span', { class: `dot ${passes ? 'ok' : 'bad'}` }), `${margin} · ${passes ? 'pasa' : 'no llega'}`)),
+      el('td', null, dial(item, one.quality), chosen ? el('span', { class: 'tag', text: t('Chosen') }) : null),
+      el('td', null, el('span', { class: 'tries-mark' }, el('span', { class: `dot ${passes ? 'ok' : 'bad'}` }), `${margin} · ${passes ? t('passes') : t('falls short')}`)),
       el('td', { text: percent(one.saving) }),
       el('td', { text: bytes(item.size * (1 - one.saving)) }));
   });
   const facts = item.quality === null
     ? item.text
-    : `Con ${quality(item)}, las muestras puntúan VMAF ${number(item.vmaf, 1)} de media y ${number(item.low, 1)} en el 1 % de fotogramas peores.`;
+    : t('With {setting}, the samples score VMAF {mean} on average and {low} in the worst 1% of frames.', { setting: quality(item), mean: number(item.vmaf, 1), low: number(item.low, 1) });
   fill($('tries-body'),
     el('table', { class: 'tries-table' },
       el('thead', null, el('tr', null,
-        el('th', { text: 'Ajuste' }), el('th', { text: 'Margen' }), el('th', { text: 'Ahorro' }), el('th', { text: 'Quedaría en' }))),
+        el('th', { text: t('Setting') }), el('th', { text: t('Margin') }), el('th', { text: t('Saving') }), el('th', { text: t('Would end up at') }))),
       el('tbody', null, rows)),
     facts ? el('div', { class: 'tries-facts', text: facts }) : null);
   $('tries-overlay').hidden = false;
@@ -839,12 +851,12 @@ function wire() {
 
 async function quit() {
   const busy = state.status && state.status.running;
-  if (busy && !window.confirm('Hay trabajo en marcha. Si sales se detiene y lo que lleva del archivo actual se descarta (el original queda intacto). ¿Salir?')) return;
-  if (!busy && !window.confirm('¿Cerrar H265 Compressor?')) return;
+  if (busy && !window.confirm(t('Work is in progress. If you quit, it stops and the progress on the current file is thrown away (the original stays intact). Quit?'))) return;
+  if (!busy && !window.confirm(t('Close H265 Compressor?'))) return;
   try { await api('/api/quit', {}); } catch (error) { /* it may already be gone */ }
   state.closed = true;
   document.title = 'H265 Compressor';
-  fill(document.body, el('div', { class: 'closed' }, el('strong', { text: 'H265 Compressor se ha cerrado' }), 'Ya puedes cerrar esta ventana.'));
+  fill(document.body, el('div', { class: 'closed' }, el('strong', { text: t('H265 Compressor has closed') }), t('You can close this window now.')));
   window.close();
 }
 
@@ -858,6 +870,11 @@ async function start() {
     const fresh = told.generation === 0 && !told.items.length;
     apply(told);
     render();
+    const back = sessionStorage.getItem('view');
+    if (back) {
+      sessionStorage.removeItem('view');
+      show(back);
+    }
     if (fresh && state.folders.length && told.status.usable) await ask('/api/scan', { folders: state.folders, recursive: state.settings.recursive });
   } catch (error) {
     if (error.status === 403 && renew()) return;
