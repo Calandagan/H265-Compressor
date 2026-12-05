@@ -3,10 +3,10 @@ __pycache__/
 *.py[cod]
 .venv/
 
-# Lo que deja build.ps1
+# What build.ps1 leaves behind
 build/
 dist/
 *.spec
 
-# Ejecutables compilados
+# Built executables
 *.exe
