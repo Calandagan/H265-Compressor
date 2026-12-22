@@ -30,6 +30,9 @@ CATALOG = {
     "Expected saving {saving:.0%}": "Ahorro previsto {saving:.0%}",
     "ffmpeg failed: {said}": "ffmpeg falló: {said}",
     "Unexpected error: {error}": "Error inesperado: {error}",
+    "ffmpeg could not be downloaded ({why}).": "No se pudo descargar ffmpeg ({why}).",
+    "ffmpeg was downloaded, but it does not work on this computer.":
+        "ffmpeg se descargó, pero no funciona en este equipo.",
 
     # core/engine.py
     "The file changed since the folder was scanned: scan it again":
@@ -61,6 +64,11 @@ CATALOG = {
     "It would only save {saving:.0%}: not worth it":
         "Solo ahorraría un {saving:.0%}: no merece la pena",
     "The file is no longer there": "El archivo ya no está",
+
+    # core/fetch.py
+    "what arrived is not the expected file": "lo que llegó no es el archivo esperado",
+    "ffmpeg.exe and ffprobe.exe are not in what arrived":
+        "lo que llegó no trae ffmpeg.exe y ffprobe.exe",
 
     # core/plan.py
     "It has no video": "No tiene vídeo",

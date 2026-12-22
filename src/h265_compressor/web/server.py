@@ -152,6 +152,8 @@ class Server:
                 raise Refused(str(error) or tr("It cannot be undone")) from error
         elif path == "/api/reveal":
             reveal(app, _number(told.get("id"), int))
+        elif path == "/api/fetch-ffmpeg":
+            app.fetch_ffmpeg()
         elif path == "/api/quit":
             self.quit.set()
         else:

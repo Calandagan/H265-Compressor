@@ -8,7 +8,7 @@
 Re-encodes the picture to 10-bit HEVC (H.265) only when it is worth it<br>
 and only if the result is faithful to the original.
 
-![Version 3.1.0](https://img.shields.io/badge/version-3.1.0-3f3f46?style=flat-square&labelColor=18181b)
+![Version 3.2.0](https://img.shields.io/badge/version-3.2.0-3f3f46?style=flat-square&labelColor=18181b)
 ![Windows](https://img.shields.io/badge/platform-Windows-3f3f46?style=flat-square&labelColor=18181b)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11+-3f3f46?style=flat-square&labelColor=18181b)
 ![License GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-3f3f46?style=flat-square&labelColor=18181b)
@@ -52,10 +52,8 @@ When in doubt, the file is left as it is.
 
 1. Get `H265Compressor.exe` from the [latest release](https://github.com/Calandagan/H265-Compressor/releases/latest).
    It is a single file; there is nothing to install.
-2. It needs **ffmpeg**, which is not included. Any build with `libx265` and `libvmaf` will
-   do; the "full" build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) has both. Put
-   `ffmpeg.exe` and `ffprobe.exe` in an `ffmpeg` folder next to the program, or on the
-   Windows PATH. *Settings → Tools* shows what it found.
+2. Open it. If the computer has no **ffmpeg**, the window offers to download it: press
+   *Download ffmpeg* (about 114 MB, once) and it is ready to use.
 
 The executable is not signed, so the first time Windows may warn with "Windows protected
 your PC": *More info* → *Run anyway*.
@@ -192,15 +190,26 @@ subtitles, chapters, "default" flags and cover art are identical.
 
 ## ffmpeg
 
-The program does not carry ffmpeg inside. It looks for `ffmpeg.exe` and `ffprobe.exe` in an
-`ffmpeg` folder next to the `.exe` and, failing that, on the Windows PATH. It needs a build
-with **libx265** and **libvmaf** (the "full" one from gyan.dev has them); **hevc_nvenc** is
-optional. *Settings → Tools* shows what it found.
+The program does not carry ffmpeg inside. When it finds none that works, the window says
+what is wrong (not found, does not start, or lacks a library) and offers to download it.
+That downloads one fixed build, the 9.1 "essentials" build from
+[gyan.dev](https://www.gyan.dev/ffmpeg/builds/) (from its GitHub releases, or gyan.dev
+itself as a fallback), checks its SHA-256 and keeps `ffmpeg.exe`, `ffprobe.exe` and their
+licence in `%LOCALAPPDATA%\H265Compressor\ffmpeg`. Then it scans the chosen folders.
+
+You can also bring your own: it needs a build with **libx265** and **libvmaf**;
+**hevc_nvenc** is optional. The program looks for `ffmpeg.exe` and `ffprobe.exe` next to
+the `.exe` (in an `ffmpeg` folder, in a folder whose name starts with `ffmpeg`, as an archive
+unzips, or in its `bin`), then in the downloaded copy, then on the Windows PATH, read again
+from the registry so that one installed with `winget install ffmpeg` while the program is
+open is found too. The first copy that works wins, and *Scan* looks again.
+*Settings → Tools* shows what it found.
 
 ## Where it keeps its things
 
 `%LOCALAPPDATA%\H265Compressor`: `library.db` (what it knows about each file, the
-measurements, the history and the settings) and `work` (temporary samples, deleted when done).
+measurements, the history and the settings), `work` (temporary samples, deleted when done)
+and `ffmpeg`, if the program downloaded it.
 
 The interface is a page served only to this computer (`127.0.0.1`), protected with a key
 that changes on every start; it cannot be reached from the network. The program does not
@@ -255,7 +264,8 @@ on the PATH to `dist\ffmpeg`.
 src\h265_compressor\
     core\     media (ffprobe) · plan (rules) · search and analysis (finding the setting) ·
               commands and process (ffmpeg) · quality (VMAF) · verify · swap · store (SQLite) ·
-              engine (the journey of one file) · app (list, queue and settings)
+              engine (the journey of one file) · app (list, queue and settings) ·
+              tools (finding ffmpeg) · fetch (downloading it)
     web\      server (http.server on 127.0.0.1) and static\ (the page)
     main.py   start-up, single instance and window
 tests\        unittest

@@ -161,6 +161,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--text); width: 
 }
 
 .banner {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
   padding: 10px 20px; border-bottom: 1px solid var(--line);
   background: var(--panel); color: var(--text); font-size: 13px; flex: none;
 }

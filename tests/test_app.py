@@ -4,7 +4,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from h265_compressor.core import media
+from h265_compressor.core import fetch, media
 from h265_compressor.core.app import App
 from h265_compressor.core.process import Control, ToolFailed
 from h265_compressor.core.store import Store
@@ -32,11 +32,11 @@ class Running(unittest.TestCase):
         self.bin = Bin()
         self.app = self.start()
 
-    def start(self, found=TOOLS):
+    def start(self, found=TOOLS, finder=None, fetcher=None):
         control = Control()
         self.tools.control = control
         app = App(self.store, self.tools, self.bin, control=control, found=found,
-                  free=lambda folder: 10 ** 12)
+                  free=lambda folder: 10 ** 12, finder=finder, fetcher=fetcher)
         self.addCleanup(app.close)
         return app
 
@@ -264,6 +264,135 @@ class Scanning(Running):
 
         self.assertEqual(self.app.settings()["folders"], [str(self.library)])
         self.assertFalse(self.app.settings()["recursive"])
+
+
+class WithoutFfmpeg(Running):
+    def test_no_file_is_blamed_when_there_is_no_ffprobe_to_read_it(self):
+        self.app = self.start(Found())
+        self.add("a.mkv")
+
+        self.scan()
+
+        told = self.app.changes()
+        self.assertEqual(told["items"], [])
+        self.assertEqual(self.tools.probed, [])
+        self.assertFalse(told["status"]["usable"])
+        self.assertEqual(told["status"]["problem"], "missing")
+
+    def test_an_ffmpeg_put_in_place_after_starting_is_found_when_scanning(self):
+        self.app = self.start(Found(), finder=lambda: TOOLS)
+        path = self.add("a.mkv")
+
+        self.scan()
+
+        told = self.app.changes()
+        self.assertTrue(told["status"]["usable"])
+        self.assertEqual(told["status"]["problem"], "")
+        self.assertEqual(self.tools.probed, [path])
+        self.assertNotEqual(self.items()["a.mkv"]["reason"], "unreadable")
+
+    def test_the_files_are_still_read_by_an_ffmpeg_that_cannot_compress(self):
+        self.app = self.start(Found("ffmpeg", "ffprobe", "9.0", x265=True, vmaf=False))
+        path = self.add("a.mkv")
+
+        self.scan()
+
+        told = self.app.changes()
+        self.assertEqual(told["status"]["problem"], "lacks")
+        self.assertEqual(self.tools.probed, [path])
+
+
+class DownloadingFfmpeg(Running):
+    def setUp(self):
+        super().setUp()
+        self.fetched = False
+        self.gate = None  # an Event the download waits for, to be seen half way
+
+    def fetcher(self, told):
+        told(30, 100)
+        if self.gate is not None:
+            self.gate.wait(10)
+        told(100, 100)
+        self.fetched = True
+
+    def finder(self):
+        return TOOLS if self.fetched else Found()
+
+    def start_without_ffmpeg(self, fetcher="mine"):
+        self.app = self.start(Found(), finder=self.finder,
+                              fetcher=self.fetcher if fetcher == "mine" else fetcher)
+        return self.app
+
+    def test_it_is_downloaded_when_asked_and_the_folders_are_scanned(self):
+        self.start_without_ffmpeg()
+        path = self.add("a.mkv")
+        self.scan()
+
+        self.app.fetch_ffmpeg()
+        self.assertTrue(self.app.wait_idle(10))
+
+        status = self.app.changes()["status"]
+        self.assertTrue(status["usable"])
+        self.assertIsNone(status["fetch"])
+        self.assertEqual(self.tools.probed, [path])
+        self.assertEqual(list(self.items()), ["a.mkv"])
+
+    def test_how_far_it_has_got_is_told_and_it_keeps_the_program_busy(self):
+        self.gate = threading.Event()
+        self.start_without_ffmpeg()
+
+        self.app.fetch_ffmpeg()
+        for _ in range(100):
+            fetching = self.app.changes()["status"]["fetch"]
+            if fetching and fetching["done"]:
+                break
+            threading.Event().wait(0.02)
+
+        self.assertEqual(fetching, {"running": True, "done": 30, "total": 100, "error": ""})
+        self.assertTrue(self.app.busy)
+        self.gate.set()
+        self.assertTrue(self.app.wait_idle(10))
+        self.assertFalse(self.app.busy)
+
+    def test_a_download_that_fails_says_why_and_can_be_tried_again(self):
+        def no_connection(told):
+            raise fetch.FetchFailed("no connection")
+
+        self.start_without_ffmpeg(fetcher=no_connection)
+        self.app.fetch_ffmpeg()
+        self.assertTrue(self.app.wait_idle(10))
+
+        status = self.app.changes()["status"]
+        self.assertFalse(status["usable"])
+        self.assertFalse(status["fetch"]["running"])
+        self.assertIn("no connection", status["fetch"]["error"])
+
+        self.app._fetcher = self.fetcher
+        self.app.fetch_ffmpeg()
+        self.assertTrue(self.app.wait_idle(10))
+        self.assertTrue(self.app.changes()["status"]["usable"])
+
+    def test_a_download_that_does_not_work_here_is_told(self):
+        def downloaded(told):
+            pass  # and the finder still finds nothing that works
+
+        self.start_without_ffmpeg(fetcher=downloaded)
+        self.app.fetch_ffmpeg()
+        self.assertTrue(self.app.wait_idle(10))
+
+        fetching = self.app.changes()["status"]["fetch"]
+        self.assertFalse(fetching["running"])
+        self.assertTrue(fetching["error"])
+
+    def test_the_page_knows_whether_and_how_much_it_can_download(self):
+        self.start_without_ffmpeg()
+        self.assertEqual(self.app.changes()["status"]["fetch_size"], fetch.BUILD.size)
+
+        self.start_without_ffmpeg(fetcher=None)
+        self.app.fetch_ffmpeg()
+        status = self.app.changes()["status"]
+        self.assertEqual(status["fetch_size"], 0)
+        self.assertIsNone(status["fetch"])
 
 
 class Working(Running):

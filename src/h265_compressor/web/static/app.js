@@ -239,14 +239,50 @@ function render() {
 }
 
 function renderBanner() {
-  const banner = $('banner');
-  let text = '';
-  if (state.offline > 2) text = t('The connection with the program was lost. Open H265Compressor again.');
-  else if (state.status && !state.status.usable) {
-    text = t('No ffmpeg with libx265 and libvmaf was found. Put ffmpeg.exe and ffprobe.exe in an “ffmpeg” folder next to the program, or install it on the PATH, and open the program again.');
-  } else if (state.status && state.status.note) text = state.status.note;
-  banner.hidden = !text;
-  banner.textContent = text;
+  const status = state.status;
+  let shown = {};
+  if (state.offline > 2) shown = { text: t('The connection with the program was lost. Open H265Compressor again.') };
+  else if (status && !status.usable) shown = ffmpegBanner(status);
+  else if (status && status.note) shown = { text: status.note };
+  $('banner').hidden = !shown.text;
+  say($('banner-text'), shown.text);
+  say($('banner-action'), shown.action);
+  say($('banner-hint'), shown.hint);
+}
+
+// Text that only changes when it has to, and hides when there is none: the
+// button stays the same element while a download goes on.
+function say(node, text) {
+  node.hidden = !text;
+  if (text && node.textContent !== text) node.textContent = text;
+}
+
+// Without a usable ffmpeg: what is wrong, the download the program offers and
+// how far it has got, and the other way of putting ffmpeg in place.
+function ffmpegBanner(status) {
+  const fetching = status.fetch;
+  if (fetching && fetching.running) {
+    if (!fetching.total) return { text: t('Downloading ffmpeg…') };
+    if (fetching.done >= fetching.total) return { text: t('Getting ffmpeg ready…') };
+    const percent = Math.floor((fetching.done / fetching.total) * 100);
+    return { text: t('Downloading ffmpeg · {percent}% of {size}', { percent, size: bytes(fetching.total) }) };
+  }
+  const offer = status.fetch_size ? t('Download ffmpeg ({size})', { size: bytes(status.fetch_size) }) : '';
+  const hint = t('Or put ffmpeg.exe and ffprobe.exe in an “ffmpeg” folder next to this program and press Scan.');
+  if (fetching && fetching.error) return { text: fetching.error, action: offer && t('Try again'), hint };
+  return { text: ffmpegProblem(status), action: offer, hint };
+}
+
+// What is wrong with the ffmpeg found, and where it is.
+function ffmpegProblem(status) {
+  const tools = status.tools || {};
+  const folder = (tools.ffmpeg || '').slice(0, Math.max(0, (tools.ffmpeg || '').lastIndexOf('\\'))) || tools.ffmpeg;
+  if (status.problem === 'broken') return t('The ffmpeg found in {folder} does not start.', { folder });
+  if (status.problem === 'lacks') {
+    if (!tools.x265 && !tools.vmaf) return t('The ffmpeg found in {folder} has neither libx265 nor libvmaf, which this program needs.', { folder });
+    return t('The ffmpeg found in {folder} has no {lib}, which this program needs.', { folder, lib: tools.x265 ? 'libvmaf' : 'libx265' });
+  }
+  return t('This program needs ffmpeg to read and compress videos, and it is not on this computer.');
 }
 
 function liveItem() {
@@ -811,6 +847,7 @@ function show(view) {
 function wire() {
   document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view)));
   $('now').addEventListener('click', () => show(state.status && state.status.running ? 'activity' : 'library'));
+  $('banner-action').addEventListener('click', () => ask('/api/fetch-ffmpeg', {}));
   $('search').addEventListener('input', (event) => { state.search = event.target.value; $('rows').scrollTop = 0; draw(); });
   $('sort').addEventListener('change', (event) => { state.sort = event.target.value; $('rows').scrollTop = 0; draw(); });
   $('rows').addEventListener('scroll', () => requestAnimationFrame(() => { if (state.status && state.view === 'library') renderRows(); }));

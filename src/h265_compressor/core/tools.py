@@ -33,6 +33,21 @@ class Found:
     def usable(self) -> bool:
         return bool(self.ffmpeg and self.ffprobe and self.x265 and self.vmaf)
 
+    @property
+    def readable(self) -> bool:
+        """Whether ffprobe can be asked about the films (the version says it answered)."""
+        return bool(self.ffprobe and self.version)
+
+    @property
+    def problem(self) -> str:
+        """What stands in the way: "missing" (nowhere to be found), "broken" (found,
+        but it does not answer), "lacks" (no libx265 or no libvmaf), or ""."""
+        if not (self.ffmpeg and self.ffprobe):
+            return "missing"
+        if not self.version:
+            return "broken"
+        return "" if self.usable else "lacks"
+
 
 class Tools:
     def __init__(self, ffmpeg: str, ffprobe: str, work: Path, control: Control | None = None,
@@ -90,22 +105,31 @@ class Tools:
                            low_priority=self.low_priority)
 
 
-def find(beside: Path | None = None, chosen: str = "") -> Found:
-    """Look for ffmpeg and ffprobe: where the person said, beside the program,
-    then wherever Windows finds them."""
-    for folder in _places(beside, chosen):
-        ffmpeg, ffprobe = folder / "ffmpeg.exe", folder / "ffprobe.exe"
-        if ffmpeg.is_file() and ffprobe.is_file():
-            return look_at(str(ffmpeg), str(ffprobe))
-    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
-    if ffmpeg and ffprobe:
-        return look_at(ffmpeg, ffprobe)
-    return Found()
+def find(beside: Path | None = None, chosen: str = "", fetched: Path | None = None) -> Found:
+    """Look for ffmpeg and ffprobe: where the person said, beside the program, the
+    copy this program downloaded, then wherever Windows finds them. The first
+    copy that can do everything wins; if none can, the first one found tells
+    what is wrong with it."""
+    pairs = [(str(folder / "ffmpeg.exe"), str(folder / "ffprobe.exe"))
+             for folder in _places(beside, chosen, fetched)
+             if (folder / "ffmpeg.exe").is_file() and (folder / "ffprobe.exe").is_file()]
+    ffmpeg, ffprobe = _which("ffmpeg"), _which("ffprobe")
+    if ffmpeg and ffprobe and (ffmpeg, ffprobe) not in pairs:
+        pairs.append((ffmpeg, ffprobe))
+    first = None
+    for ffmpeg, ffprobe in pairs:
+        found = look_at(ffmpeg, ffprobe)
+        if found.usable:
+            return found
+        first = first or found
+    return first or Found()
 
 
 def look_at(ffmpeg: str, ffprobe: str) -> Found:
-    """What this ffmpeg can do."""
+    """What this ffmpeg can do. No version means it did not answer, nor ffprobe."""
     version = _ask([ffmpeg, "-hide_banner", "-version"]).splitlines()
+    if not _ask([ffprobe, "-hide_banner", "-version"]).strip():
+        version = []
     encoders = _ask([ffmpeg, "-hide_banner", "-encoders"])
     filters = _ask([ffmpeg, "-hide_banner", "-filters"])
     words = version[0].split() if version else []
@@ -114,13 +138,59 @@ def look_at(ffmpeg: str, ffprobe: str) -> Found:
                  nvenc=" hevc_nvenc " in encoders and _card_works(ffmpeg))
 
 
-def _places(beside: Path | None, chosen: str) -> list[Path]:
+def _places(beside: Path | None, chosen: str, fetched: Path | None = None) -> list[Path]:
     places = [Path(chosen)] if chosen else []
     if chosen and Path(chosen).is_file():
         places = [Path(chosen).parent]
     if beside is not None:
-        places += [beside / "ffmpeg", beside / "ffmpeg" / "bin", beside]
+        places += [beside / "ffmpeg", beside / "ffmpeg" / "bin"]
+        # An archive unpacked as it came: "ffmpeg-9.1-full_build\bin", newest first.
+        for folder in sorted(_unpacked(beside), key=lambda path: path.name.lower(), reverse=True):
+            places += [folder, folder / "bin"]
+        places.append(beside)
+    if fetched is not None:
+        places.append(fetched)
     return places
+
+
+def _which(name: str) -> str | None:
+    """Where Windows finds this program with the PATH as it is now: one installed
+    after the program started (winget) is not in the PATH it started with."""
+    folders, seen = [], set()
+    for folder in os.environ.get("PATH", "").split(os.pathsep) + _registry_path():
+        if folder and folder.lower() not in seen:
+            seen.add(folder.lower())
+            folders.append(folder)
+    return shutil.which(name, path=os.pathsep.join(folders))
+
+
+def _registry_path() -> list[str]:
+    """The PATH of this computer and of this person, as Windows keeps it."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    keys = ((winreg.HKEY_LOCAL_MACHINE,
+             r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            (winreg.HKEY_CURRENT_USER, "Environment"))
+    folders = []
+    for root, name in keys:
+        try:
+            with winreg.OpenKey(root, name) as key:
+                value, _ = winreg.QueryValueEx(key, "Path")
+        except OSError:
+            continue
+        folders += os.path.expandvars(str(value)).split(os.pathsep)
+    return folders
+
+
+def _unpacked(beside: Path) -> list[Path]:
+    try:
+        return [path for path in beside.iterdir()
+                if path.is_dir() and path.name.lower().startswith("ffmpeg")
+                and path.name.lower() != "ffmpeg"]
+    except OSError:
+        return []
 
 
 def _card_works(ffmpeg: str) -> bool:

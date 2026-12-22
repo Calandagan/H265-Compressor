@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from h265_compressor.core import engine as engines
-from h265_compressor.core import media, plan, quality, swap
+from h265_compressor.core import fetch, media, plan, quality, swap
 from h265_compressor.core.analysis import Analysis
 from h265_compressor.core.commands import Encoder
 from h265_compressor.core.engine import Engine, Options
@@ -83,11 +83,17 @@ class Item:
 
 class App:
     def __init__(self, store, tools, trash, control: Control | None = None,
-                 found: Found | None = None, free=None):
+                 found: Found | None = None, free=None, finder=None, fetcher=None):
         self.store = store
         self.tools = tools
         self.control = control or Control()
         self.found = found or Found()
+        # Looks for ffmpeg again; called when scanning without a usable one, so
+        # one put in place after the program started is found without restarting.
+        self._finder = finder
+        # Downloads ffmpeg, telling how far it has got: fetcher(told(done, total)).
+        self._fetcher = fetcher
+        self._fetch: dict | None = None  # how the download goes, while there is one to tell
         self.engine = Engine(tools, store, trash, free)
         self._lock = threading.RLock()
         self._changed = threading.Condition(self._lock)
@@ -160,8 +166,65 @@ class App:
         threading.Thread(target=self._scan, args=(list(folders), bool(recursive)),
                          name="scan", daemon=True).start()
 
+    def _look_for_ffmpeg(self) -> None:
+        """Look for ffmpeg again and use what turns up from now on."""
+        if self._finder is None:
+            return
+        found = self._finder()
+        with self._lock:
+            self.found = found
+            if found.ffmpeg and found.ffprobe:
+                self.tools.ffmpeg, self.tools.ffprobe = found.ffmpeg, found.ffprobe
+            self._bump()
+
+    def fetch_ffmpeg(self) -> None:
+        """Download ffmpeg, when there is none that works. Returns at once; when it
+        is in place, the folders chosen are scanned."""
+        with self._lock:
+            if self._fetcher is None or self.found.usable \
+                    or (self._fetch is not None and self._fetch["running"]):
+                return
+            self._fetch = {"running": True, "done": 0, "total": 0, "error": ""}
+            self._bump()
+        threading.Thread(target=self._fetch_ffmpeg, name="fetch", daemon=True).start()
+
+    def _fetch_ffmpeg(self) -> None:
+        def told(done: int, total: int) -> None:
+            with self._lock:
+                self._fetch.update(done=done, total=total)
+                self._bump()
+
+        try:
+            self._fetcher(told)
+        except Exception as error:  # noqa: BLE001 - whatever it was, the page must hear of it
+            with self._lock:
+                self._fetch = {"running": False, "done": 0, "total": 0,
+                               "error": tr("ffmpeg could not be downloaded ({why}).",
+                                           why=str(error) or type(error).__name__)}
+                self._bump()
+            return
+        self._look_for_ffmpeg()
+        with self._lock:
+            if not self.found.usable:
+                self._fetch = {"running": False, "done": 0, "total": 0,
+                               "error": tr("ffmpeg was downloaded, but it does not work on this "
+                                           "computer.")}
+                self._bump()
+                return
+            self._fetch = None
+            # Under the same lock, so the program never looks idle in between.
+            if self._settings["folders"] and not (self._working or self._queue):
+                self.scan(self._settings["folders"], self._settings["recursive"])
+            self._bump()
+
     def _scan(self, folders: list[str], recursive: bool) -> None:
         try:
+            if not self.found.usable:
+                self._look_for_ffmpeg()
+            if not self.found.readable:
+                # Without ffprobe no film can be read: the page tells what is wrong
+                # with ffmpeg, rather than every file saying it could not be read.
+                return
             found: list[Path] = []
             notes: list[str] = []
             for folder in folders:
@@ -453,7 +516,9 @@ class App:
                     "queue": len(self._queue), "waiting": [number for number, _ in self._queue],
                     "live": dict(self._live) if self._live else None,
                     "note": self._note, "tools": dataclasses.asdict(self.found),
-                    "usable": self.found.usable,
+                    "usable": self.found.usable, "problem": self.found.problem,
+                    "fetch": dict(self._fetch) if self._fetch else None,
+                    "fetch_size": fetch.BUILD.size if self._fetcher is not None else 0,
                 },
             }
 
@@ -496,13 +561,16 @@ class App:
     def busy(self) -> bool:
         """Whether something is being scanned, worked on or waiting its turn."""
         with self._lock:
-            return self._scanning or self._working or bool(self._queue)
+            return self._scanning or self._working or bool(self._queue) or self._fetching
+
+    @property
+    def _fetching(self) -> bool:
+        return self._fetch is not None and self._fetch["running"]
 
     def wait_idle(self, timeout: float = 10) -> bool:
-        """Wait until nothing is being scanned nor worked on."""
+        """Wait until nothing is being scanned, worked on nor downloaded."""
         with self._lock:
-            return self._changed.wait_for(
-                lambda: not self._scanning and not self._working and not self._queue, timeout)
+            return self._changed.wait_for(lambda: not self.busy, timeout)
 
     def close(self) -> None:
         with self._lock:

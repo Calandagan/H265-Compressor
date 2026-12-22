@@ -150,6 +150,14 @@ class TheApi(Serving):
         self.assertEqual({name: film["state"] for name, film in films.items()},
                          {"e01.mkv": "ready", "e02.mkv": "skip"})
 
+    def test_ffmpeg_is_downloaded_when_asked(self):
+        asked = []
+        self.app.fetch_ffmpeg = lambda: asked.append(True)
+
+        status, _kind, told = self.ask("/api/fetch-ffmpeg", {})
+
+        self.assertEqual((status, told, asked), (200, {"ok": True}, [True]))
+
     def test_only_what_is_new_is_told(self):
         self.add("e01.mkv")
         self.scan()

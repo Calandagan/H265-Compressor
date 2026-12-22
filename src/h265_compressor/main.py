@@ -17,7 +17,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from h265_compressor.core import swap, tools
+from h265_compressor.core import fetch, swap, tools
 from h265_compressor.core.app import App
 from h265_compressor.core.process import Control
 from h265_compressor.core.store import Store
@@ -118,11 +118,21 @@ def main(told: list[str] | None = None) -> int:
 
     clear_work(folder / "work")
     store = Store(folder / "library.db")
-    found = tools.find(beside=tools.program_folder())
+
+    fetched = folder / "ffmpeg"  # where the ffmpeg this program downloads is kept
+
+    def finder() -> tools.Found:
+        return tools.find(beside=tools.program_folder(), fetched=fetched)
+
+    def fetcher(told) -> None:
+        fetch.fetch(fetched, told=told)
+
+    found = finder()
     control = Control()
     kit = tools.Tools(found.ffmpeg or "ffmpeg", found.ffprobe or "ffprobe", folder / "work",
                       control=control)
-    app = App(store, kit, swap.send_to_bin, control=control, found=found)
+    app = App(store, kit, swap.send_to_bin, control=control, found=found, finder=finder,
+              fetcher=fetcher)
     server = _serve(app, asked.port)
     server.start()
     try:
